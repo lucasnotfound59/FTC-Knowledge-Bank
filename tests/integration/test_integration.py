@@ -805,6 +805,34 @@ class DoctorTest(unittest.TestCase):
         git(clone,"config","--file",".gitmodules","submodule.ftckb.url","mismatch")
         self.assertFalse(any(s["code"]=="initialize" for s in doctor.diagnose(clone)["nextSteps"]))
 
+    def test_clone_with_submodule_metadata_but_no_gitlink_explains_recovery(self):
+        self.install()
+        managed = [".gitmodules", project.CONFIG, project.SKILL, "AGENTS.md"]
+        git(self.target, "add", "--", *managed)
+        git(self.target, "commit", "--only", "-m", "test: commit only integration metadata", "--", *managed)
+        clone = self.base / "missing-gitlink"
+        command("git", "clone", "--quiet", self.target, clone)
+
+        before = snapshot(clone)
+        result = self.call("--project", clone)
+        self.assertEqual(1, result.returncode, result.stderr)
+        payload = json.loads(result.stdout)
+        checks = self.checks(payload)
+        self.assertEqual("passed", checks["source.metadata"]["status"])
+        self.assertEqual("failed", checks["source.gitlink"]["status"])
+        self.assertIn("gitlink is missing", checks["source.gitlink"]["message"])
+        steps = {step["code"]: step for step in payload["nextSteps"]}
+        self.assertEqual(["git", "ls-tree", "HEAD", "--", project.SOURCE], steps["review-gitlink"]["argv"])
+        self.assertEqual(str(clone.resolve()), steps["review-gitlink"]["cwd"])
+        self.assertNotIn("initialize", steps)
+        self.assertEqual(before, snapshot(clone))
+
+        pin = project.load_config(clone)["source"]["commit"]
+        git(clone, "update-index", "--add", "--cacheinfo", f"160000,{pin},{project.SOURCE}")
+        restored = doctor.diagnose(clone)
+        self.assertEqual("passed", self.checks(restored)["source.gitlink"]["status"])
+        self.assertIn("initialize", {step["code"] for step in restored["nextSteps"]})
+
     def test_dirty_pin_and_gitlink_checks_remain_independent(self):
         self.install()
         write(self.target/project.SOURCE,"knowledge/.keep","dirty")

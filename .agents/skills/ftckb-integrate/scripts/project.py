@@ -19,6 +19,10 @@ BEGIN="<!-- BEGIN FTC-KNOWLEDGE-BANK -->"
 END="<!-- END FTC-KNOWLEDGE-BANK -->"
 
 
+class GitlinkError(IntegrationError):
+    """The Git index does not record the configured submodule commit."""
+
+
 def run(args,cwd=None,check=True,env=None):
     options={"cwd":cwd,"capture_output":True,"text":True,"encoding":"utf-8","errors":"replace"}
     if env is not None:options["env"]=os.environ|env
@@ -136,6 +140,17 @@ def agents_block(data):
     return data[lo:hi]
 
 
+def require_gitlink(staged, commit):
+    entries = staged.splitlines()
+    if not entries:
+        raise GitlinkError(
+            f"The submodule gitlink is missing from the Git index at {SOURCE}. "
+            "A .gitmodules entry alone does not pin a commit."
+        )
+    if len(entries) != 1 or entries[0].split()[:3] != ["160000", commit, "0"]:
+        raise GitlinkError("Submodule gitlink in the index does not match source.commit")
+
+
 def module_metadata(root,config):
     safe_path(root,".gitmodules")
     source=config["source"]
@@ -147,9 +162,7 @@ def module_metadata(root,config):
     url=git(root,"config","--file",".gitmodules","--get",matches[0]+".url").stdout.strip()
     if url!=source["repository"]:
         raise IntegrationError("Submodule URL does not match the pinned project configuration")
-    entries=git(root,"ls-files","--stage","--",SOURCE).stdout.splitlines()
-    if len(entries)!=1 or entries[0].split()[:3]!=["160000",source["commit"],"0"]:
-        raise IntegrationError("Submodule gitlink in the index does not match source.commit")
+    require_gitlink(git(root, "ls-files", "--stage", "--", SOURCE).stdout, source["commit"])
 
 
 def check_pin(root,config):

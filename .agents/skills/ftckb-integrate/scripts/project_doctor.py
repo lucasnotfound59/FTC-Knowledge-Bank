@@ -10,7 +10,10 @@ import subprocess
 import sys
 
 from integration_contract import IntegrationError,normalize_profiles,versions
-from project import CONFIG,SOURCE,SKILL,agents_block,digest,no_duplicate_keys,safe_path,source_versions
+from project import (
+    CONFIG, SOURCE, SKILL, GitlinkError, agents_block, digest,
+    no_duplicate_keys, require_gitlink, safe_path, source_versions,
+)
 
 TIMEOUT=5
 
@@ -115,6 +118,8 @@ def diagnose(project):
             return value
         except ProbeError as error:
             add(code,"failed",{"git-timeout":"Git query timed out.","git-unavailable":"Git is unavailable.","tool-unavailable":"A required tool is unavailable.","tool-unsafe":"Refusing a tool located inside the target project."}.get(str(error),"Read-only inspection found a problem."))
+        except GitlinkError as error:
+            add(code, "failed", str(error))
         except (OSError,ValueError,TypeError,IntegrationError):
             add(code,"failed","Read-only inspection found a problem.")
         return None
@@ -196,8 +201,7 @@ def diagnose(project):
         return True
     probe("source.metadata",metadata,("project.git-root","config.source-path","config.repository"))
     def gitlink():
-        rows=git(root,"ls-files","--stage","--",SOURCE).splitlines()
-        require(len(rows)==1 and rows[0].split()[:3]==["160000",pin,"0"])
+        require_gitlink(git(root, "ls-files", "--stage", "--", SOURCE), pin)
     probe("source.gitlink",gitlink,("project.git-root","config.source-path","config.commit"))
     def initialized():
         source=safe_path(root,SOURCE)
@@ -250,6 +254,14 @@ def diagnose(project):
         step("configure","Review installation with explicit actual team, season and profile choice; missing configuration requires installation, malformed configuration requires repair.")
     elif any(states[k]!="passed" for k in states if k.startswith("config.")):
         step("repair-config","Repair the reported configuration fields; preserve the intended pin and explicit context.")
+    if states["source.metadata"] == "passed" and states["source.gitlink"] == "failed":
+        step(
+            "review-gitlink",
+            "Inspect the committed gitlink and compare it with the index and configured source.commit. "
+            "Restore the exact pin after review before initializing the submodule.",
+            root,
+            ["git", "ls-tree", "HEAD", "--", SOURCE],
+        )
     if states["source.initialized"]!="passed" and states["source.metadata"]==states["source.gitlink"]=="passed":
         step("initialize","Initialize the verified pinned submodule.",root,["git","submodule","update","--init","--",SOURCE])
     if source and all(states[k]=="passed" for k in trusted_source) and (states["cli.distribution"]!="passed" or states["cli.receipt"]!="passed"):

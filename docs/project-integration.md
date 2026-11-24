@@ -148,6 +148,27 @@ doctor 只读配置、Git 元数据、源码能力与静态发行产物，不联
 
 先处理诊断问题，按需要显式准备和 CLI 验收，再运行 work resolve、修改代码和同一收据的 work check。AI 不探测、启动、连接、截图或浏览器确认 Dashboard。人需要查看规则或已有审计时再打开；默认 doctor/prepare 不提供管理台建议，不因未知管理台能力建议升级。
 
+### 配置存在但缺少子模块 gitlink
+
+`.gitmodules` 记录子模块的路径和 URL。父仓库还需要一条模式为 `160000` 的 Git 条目（gitlink），用于固定检出的提交。若 doctor 报告 `source.metadata` 通过、`source.gitlink` 缺失，先在项目根目录比较父仓库已提交的记录与暂存区：
+
+```bash
+git ls-tree HEAD -- tools/FTC-Knowledge-Bank
+git ls-files --stage -- tools/FTC-Knowledge-Bank
+```
+
+如果只有暂存区有条目，确认它的 SHA 等于 `.ftckb/project.yaml` 的 `source.commit`，并在提交接入文件时一并包含该条目。如果只有 HEAD 有条目，先查看暂存区是否有意删除了它。
+
+如果两处都没有条目，请由项目维护者核实 `.gitmodules` 的 URL 和配置中的完整 SHA，并确认目标路径没有其他文件或未保存的修改。确认后可将同一个固定 SHA 加入暂存区，再初始化：
+
+```bash
+ftckb_reviewed_pin="$(python3 -c 'import json; print(json.load(open(".ftckb/project.yaml", encoding="utf-8"))["source"]["commit"])')"
+git update-index --add --cacheinfo "160000,$ftckb_reviewed_pin,tools/FTC-Knowledge-Bank"
+git submodule update --init -- tools/FTC-Knowledge-Bank
+```
+
+用 `git ls-files --stage` 核对模式与 SHA，重新运行 doctor，并在父仓库的下一次接入提交中包含 gitlink。已有不同的 SHA 或其他 Git 条目时，先审阅差异及接入版本再处理。
+
 新模板仅在显式安装/升级时生成；不要为同步新流程覆盖旧项目的托管文件或改摘要。人类入口可使用已审阅 checkout 的 `dashboard_runtime.py` helper，显式传旧 pin 的完整 distribution/实际 knowledge 和同一审计目录，不改 pin。Python 3.10+ POSIX 的保护范围、Windows 限制、SIGKILL 与清理边界见 [Dashboard 指南](dashboard.md#稳定副本与生命周期)。
 
 ## 机器核验一个已有 Dashboard
