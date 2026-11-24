@@ -155,8 +155,8 @@ class WorkModeAcceptanceTest {
 
         assertNull(normal.get("workMode"))
         assertEquals("test",test["workMode"].asText())
-        assertEquals(30,normal["activeRules"].size())
-        assertEquals(28,test["activeRules"].size())
+        assertEquals(34,normal["activeRules"].size())
+        assertEquals(32,test["activeRules"].size())
         val normalIds=normal["activeRules"].map { it["id"].asText() }.toSet()
         val testIds=test["activeRules"].map { it["id"].asText() }.toSet()
         assertEquals(normalIds-architectureIds,testIds)

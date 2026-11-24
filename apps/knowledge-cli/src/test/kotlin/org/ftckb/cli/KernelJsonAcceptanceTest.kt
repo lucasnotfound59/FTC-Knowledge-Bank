@@ -320,7 +320,7 @@ class KernelJsonAcceptanceTest {
         assertEquals(2,validate["schemaVersion"].asInt())
         assertEquals("validate",validate["command"].asText())
         assertTrue(validate["ok"].booleanValue())
-        assertEquals(52,validate["ruleCount"].asInt())
+        assertEquals(65,validate["ruleCount"].asInt())
 
         val resolve=mapper.readTree(Files.readString(base.resolve("resolve-ok.json")))
         assertEquals("resolve",resolve["command"].asText())

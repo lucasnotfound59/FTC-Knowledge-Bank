@@ -306,8 +306,8 @@ class VendorDependencyRuleAcceptanceTest {
     @Test
     fun `knowledge totals profile counts and real kernel fixtures stay consistent`() {
         val all=rules()
-        assertEquals(52,all.size)
-        assertEquals(46,all.count { it.status==RuleStatus.APPROVED })
+        assertEquals(65,all.size)
+        assertEquals(59,all.count { it.status==RuleStatus.APPROVED })
         assertEquals(6,all.count { it.status==RuleStatus.CANDIDATE })
 
         val expectedCounts=listOf(

@@ -79,8 +79,8 @@ class CliDocumentationAcceptanceTest {
     fun `installation profile counts match both teams current resolution`() {
         val root=Path.of("..","..").normalize()
         val text=Files.readString(root.resolve("docs/handbook/installation.md"))
-        assertTrue(text.contains("52（46 已批准 + 6 候选）"))
-        assertTrue(text.contains("validation=ok rules=52"))
+        assertTrue(text.contains("65（59 已批准 + 6 候选）"))
+        assertTrue(text.contains("validation=ok rules=65"))
         val mapper=ObjectMapper()
         for ((profile,count) in listOf("generic" to 26,"command-based" to 33,"rookiebot" to 38,"ftclib-command" to 34)) {
             assertTrue(text.contains("| $profile | $count |"),profile)
@@ -104,7 +104,7 @@ class CliDocumentationAcceptanceTest {
     fun `release documents publish all version axes and profile aware governance`() {
         val root=Path.of("..","..").normalize()
         val readme=Files.readString(root.resolve("README.md"))
-        listOf("**版本：V1.5.0**","52（46 已批准 + 6 候选）","CLI 2.1.0","YAML v4","kernel JSON v2","项目接入协议 v2").forEach {
+        listOf("**版本：V1.6.0**","65（59 已批准 + 6 候选）","CLI 2.1.0","YAML v4","kernel JSON v2","项目接入协议 v2").forEach {
             assertTrue(readme.contains(it),it)
         }
         listOf("AGENTS.md","docs/kernel-contract.md","docs/handbook/resolution.md").forEach { file ->

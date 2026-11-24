@@ -1,6 +1,6 @@
-# 20827 BIOBUZZ 代码参考候选
+# 20827 BIOBUZZ 队伍规则
 
-规则文件：[biobuzz-2026-2027.yaml](biobuzz-2026-2027.yaml)。本批共 13 条，全部为 `candidate`，没有 `approval`；`validate` 通过不代表已批准，也不会让它们进入 `resolve.activeRules`。本次不安装目标项目接入配置，不改变旧赛季或其他队伍规则。
+规则文件：[biobuzz-2026-2027.yaml](biobuzz-2026-2027.yaml)。13 条规则已由 `lead-20827` 以 `team_software_lead` 身份批准，适用于 20827 队 2026-2027 赛季。项目使用包含本次审批的知识库版本后，符合上下文的规则会进入 `resolve.activeRules`。
 
 ## 固定来源与范围
 
@@ -10,9 +10,9 @@
 - `authority: team`、`policyLevel: local`、`teams: ["20827"]`、`seasons: ["2026-2027"]`。
 - 架构相关规则限定 `command-based`；坐标、点位读取、命名、排版、调参来源规则不限制 profile。空 profiles 表示无架构限制，不表示仅 generic。
 - 本批只提炼代码组织、接口与行为约定，不把电机功率、射速、坐标、PID 系数或场地尺寸推广到新机器人和新赛季。前期直接驱动与后期 Pedro 两方案都保留；默认旋转生成 BLUE，并允许单点独立精调；允许 `hMap`。
-- 每条只设置路径触发的 `reviewTriggers`，不添加硬检查。批准后，触发仅表示应复核，不能证明违规；candidate 阶段不产生本批规则的有效 soft 检查。
+- 每条用路径触发的 `reviewTriggers` 提示 soft 复核。本批的检查输出供审阅者核对职责、时序和实现，硬检查由其他生效规则执行。
 
-## 待审阅条目
+## 已批准条目
 
 | 规则 ID | 内容 | Profile |
 | --- | --- | --- |
@@ -30,7 +30,7 @@
 | `team-20827.biobuzz-java-formatting` | 统一队内 Java 排版并排除官方副本 | 不限 |
 | `team-20827.biobuzz-vendor-tuning-provenance` | 保留 Pedro 调参副本来源，按流程更新配置 | 不限 |
 
-## 验收与后续审批
+## 核验与使用
 
 在 FTCKB 根目录运行：
 
@@ -39,8 +39,16 @@ apps/knowledge-cli/build/install/ftckb/bin/ftckb validate knowledge --json
 apps/knowledge-cli/build/install/ftckb/bin/ftckb resolve knowledge --team 20827 --season 2026-2027 --profile command-based --json
 ```
 
-本批加入后预期为 65 条（46 approved + 19 candidate），13 条新增候选均进入 excludedRules，不改变 activeRules。批准前由 20827 软件负责人逐项审阅内容、范围和代码证据；取得明确审批身份、角色与本批授权后，在原条目内修改 status 并添加 approval，保持 ID 不变。不要复制旧审批或为让规则立即生效而自行转正；参见[贡献流程](../../../docs/handbook/contributing.md)和[审批格式](../../../docs/handbook/approval.md)。
+全库共 65 条规则（59 approved + 6 candidate）。审批复核逐项核对了固定提交中的 45 个证据位置，并确认 `pedro/procedures/` 的四个文件与 [Pedro Quickstart 固定提交](https://github.com/Pedro-Pathing/Quickstart/commit/9dc89787898fab6b5cd9095df38489a14bf51a95) 的 Git blob 一致。
 
-注意：FTCKB 只提供 `command-based` profile，没有 SolversLib 专用 profile；本批 instruction 明确限定本队现有 SolversLib 运行时，并要求复用目标项目实际选定版本。候选不能作为 FIRST 或厂商规则的替代。校验、编译与静态审阅不代表 Robot Controller、Driver Station 或真机验证。
+| 20827 / 2026-2027 profile | 本批生效规则 | 全部生效规则 |
+| --- | ---: | ---: |
+| generic | 5 | 22 |
+| command-based | 13 | 34 |
+| ftclib-command（包含 command-based） | 13 | 34 |
+| simple-opmode | 5 | 22 |
+| rookiebot | 5 | 34 |
 
-本批实际验收：全库 `validate` 返回 `ok: true`、`ruleCount: 65`、`violations: []`；45 处 Git 证据均已对照上述提交核对。对照新增前基线，20827/2026-2027 的 command-based、generic、simple-opmode，以及 16093/2026-2027 command-based、20827/2025-2026 command-based 的 activeRules 全部不变且无冲突；新增 13 条均因 candidate 状态排除，并按上下文附加 team/season/profile 排除原因。未修改任何审批，也未 commit/push FTCKB 变更。
+两队、两个赛季、五种 profile 的 20 个上下文均通过裁决。20827 的 2025-2026 赛季与 16093 的两个赛季保持原有生效集合。BioBuzz 的配置明确选择 `command-based`。
+
+规则审批依据是固定源码与队伍约定。Robot Controller、Driver Station 和真机行为需要独立验证。

@@ -13,7 +13,7 @@ cd FTC-Knowledge-Bank
 
 消费方固定审阅过的完整 commit，不跟踪 main。仓库 V0.9.0、CLI 2.1.0、YAML v4、kernel JSON v2、项目接入协议 v2 是独立版本轴。YAML 解码兼容 v1-v3，不代表 kernel v1 消费方兼容 v2。旧机器模式见 [v1 schema](kernel-contract.v1.schema.json)；当前 [v2 schema](kernel-contract.schema.json)。`workMode` 是逐次调用的 ephemeral 参数，不属于项目配置或长期 profile。
 
-知识总数 65（46 已批准 + 19 候选）；validate 包含候选计数，resolve 的 activeRules 不包含候选。
+知识总数 65（59 已批准 + 6 候选）；validate 包含候选计数，resolve 的 activeRules 不包含候选。
 
 ## 2. 命令与显式 profile
 
@@ -53,7 +53,7 @@ official 来源必须用 policyLevel=global，但有效层级是 official，永�
 
 只有 approved 且队号、赛季、profile 全部匹配才进入同主题比较。teams/seasons 空集表示该维度不限制；profiles 空集表示无架构要求，非空时要求当前 normalized profiles 包含全部指定值，不是任选其一。同主题最高有效层级并列即冲突，即使 authority 不同也不静默选胜者。其他主题仍可输出 activeRules。
 
-8 条原队伍规则迁移到 global 时只去掉队号限制，保留 2025-2026；2 条 candidate 不转正。当前两队相同赛季/profile 的 active IDs 相同，其他赛季必须重新裁决。
+8 条历史队伍规则迁移至 global 后保留 2025-2026 赛季与 2 条 candidate。在 2025-2026 赛季，20827 与 16093 选择相同 profile 时的 active IDs 一致。20827 的 2026-2027 赛季有独立的 [BIOBUZZ 队伍规则](../knowledge/teams/20827/README.md)。使用实际队号、赛季和 profile 执行裁决。
 
 ## 4. JSON v2 字段
 
