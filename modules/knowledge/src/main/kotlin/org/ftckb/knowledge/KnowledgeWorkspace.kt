@@ -23,7 +23,7 @@ class KnowledgeWorkspace(root:Path) {
         try { selected.toRealPath() } catch(_:Exception) { fail("unsafe_path","knowledge root is not a readable directory") }
     }
     private data class Captured(val snapshot:KnowledgeSnapshot,val files:Map<String,ByteArray>,val spans:Map<String,Span>)
-    private data class Span(val path:String,val start:Int,val end:Int,val indent:String)
+    private data class Span(val source:RuleSource,val start:Int,val end:Int,val indent:String,val ordinal:Int)
     private data class Pending(val preview:RuleMutationPreview,val bytes:ByteArray,val targetDigest:String?,val expires:Instant)
     private val pending=LinkedHashMap<String,Pending>()
 
@@ -39,7 +39,10 @@ class KnowledgeWorkspace(root:Path) {
         val before=existing.singleOrNull()
         if (request.action!=RuleMutationAction.CREATE && before==null) fail("invalid_rule","rule does not exist")
         if (request.action==RuleMutationAction.CREATE && before!=null) fail("invalid_rule","rule already exists")
-        val source=base.sources[request.ruleId]
+        val deciding=request.action==RuleMutationAction.APPROVE || request.action==RuleMutationAction.REJECT
+        val span=captured.spans[request.ruleId]
+        // Legacy candidates can be decided in place, but never passed to the v4 rule editor.
+        val source=if (deciding) span?.source else base.sources[request.ruleId]
         val path=if (request.action==RuleMutationAction.CREATE) "candidates/${request.ruleId}.yaml"
             else source?.path ?: fail("invalid_rule","rule source is not safely writable")
         safePath(path)
@@ -47,42 +50,48 @@ class KnowledgeWorkspace(root:Path) {
             fail("invalid_rule","candidate target already exists")
         }
         var reset=false
-        val editor=when(request.action) {
-            RuleMutationAction.CREATE,RuleMutationAction.EDIT -> {
-                val supplied=request.ruleYaml ?: fail("invalid_rule","ruleYaml is required")
-                val proposed=singleRule(supplied)
-                if (proposed.id!=request.ruleId) fail("invalid_rule","ordinary edits cannot rename a rule")
-                if (request.action==RuleMutationAction.CREATE) {
-                    if (proposed.status!=RuleStatus.CANDIDATE || proposed.approval!=null) fail("invalid_rule","new rules must be candidates without approval")
-                    ruleBody(supplied) // New candidates must remain safely editable after creation.
-                    supplied
-                } else {
-                    before!!
-                    if (proposed.status!=before.status || proposed.approval!=before.approval) fail("invalid_rule","use the approval or rejection action to change status or approval")
-                    reset=before.status==RuleStatus.APPROVED && proposed!=before
-                    if (reset) updateStatus(supplied,"candidate",null) else supplied
-                }
+        val editor:String
+        val bytes:ByteArray
+        val changed:KnowledgeSnapshot
+        if (deciding) {
+            if (before!!.status!=RuleStatus.CANDIDATE) fail("approval_denied","only candidates can be approved or rejected")
+            val approver=request.approver ?: fail("approval_denied","an explicit approver is required")
+            if (approver.id.isBlank() || !ApprovalPolicy.authorize(before.authority,before.applicability.teams,approver)) {
+                fail("approval_denied","approver declaration is not authorized for this rule")
             }
-            RuleMutationAction.APPROVE,RuleMutationAction.REJECT -> {
-                if (before!!.status!=RuleStatus.CANDIDATE) fail("approval_denied","only candidates can be approved or rejected")
-                val approver=request.approver ?: fail("approval_denied","an explicit approver is required")
-                if (approver.id.isBlank() || !ApprovalPolicy.authorize(before.authority,before.applicability.teams,approver)) {
-                    fail("approval_denied","approver declaration is not authorized for this rule")
-                }
-                val approval=if(request.action==RuleMutationAction.APPROVE) Approval(approver.id,approver.role,approver.team,Instant.now()) else null
-                updateStatus(source!!.ruleYaml,if(approval==null) "rejected" else "approved",approval)
+            val approved=request.action==RuleMutationAction.APPROVE
+            val approval=if(approved) Approval(approver.id,approver.role,approver.team,Instant.now()) else null
+            val decided=before.copy(status=if(approved) RuleStatus.APPROVED else RuleStatus.REJECTED,approval=approval)
+            bytes=decideYaml(decodeUtf8(captured.files.getValue(path)),span!!,decided).toByteArray(StandardCharsets.UTF_8)
+            val proposed=decodeCapture(captured.files+(path to bytes))
+            changed=proposed.snapshot
+            // Reject edits that change a second rule or alter any other field, including YAML aliases.
+            if (changed.rules!=base.rules.map { if(it.id==before.id) decided else it }) {
+                fail("invalid_rule","decision would change more than the requested status and approval")
             }
+            editor=proposed.spans[request.ruleId]?.source?.ruleYaml ?: fail("invalid_rule","cannot preview the decided rule")
+        } else {
+            val supplied=request.ruleYaml ?: fail("invalid_rule","ruleYaml is required")
+            val proposed=singleRule(supplied)
+            if (proposed.id!=request.ruleId) fail("invalid_rule","ordinary edits cannot rename a rule")
+            if (request.action==RuleMutationAction.CREATE) {
+                if (proposed.status!=RuleStatus.CANDIDATE || proposed.approval!=null) fail("invalid_rule","new rules must be candidates without approval")
+                ruleBody(supplied) // New candidates must remain safely editable after creation.
+                editor=supplied
+                bytes=editor.toByteArray(StandardCharsets.UTF_8)
+            } else {
+                before!!
+                if (proposed.status!=before.status || proposed.approval!=before.approval) fail("invalid_rule","use the approval or rejection action to change status or approval")
+                reset=before.status==RuleStatus.APPROVED && proposed!=before
+                editor=if (reset) resetApproval(supplied) else supplied
+                singleRule(editor)
+                val target=span ?: fail("invalid_rule","ambiguous rule source")
+                val old=decodeUtf8(captured.files.getValue(path))
+                val replacement=ruleBody(editor).lines().joinToString("\n") { target.indent+it }.trimEnd('\n','\r')
+                bytes=(old.substring(0,target.start)+replacement+old.substring(target.end)).toByteArray(StandardCharsets.UTF_8)
+            }
+            changed=decodeCapture(captured.files+(path to bytes)).snapshot
         }
-        // Decode again after server-controlled approval/status changes.
-        singleRule(editor)
-        val bytes=if(before==null) editor.toByteArray(StandardCharsets.UTF_8) else {
-            val span=captured.spans[request.ruleId] ?: fail("invalid_rule","ambiguous rule source")
-            val old=decodeUtf8(captured.files.getValue(path))
-            val replacement=ruleBody(editor).let { body -> body.lines().joinToString("\n") { span.indent+it } }.trimEnd('\n','\r')
-            (old.substring(0,span.start)+replacement+old.substring(span.end)).toByteArray(StandardCharsets.UTF_8)
-        }
-        val proposedFiles=captured.files.toMutableMap().also { it[path]=bytes }
-        val changed=decodeCapture(proposedFiles).snapshot
         var resolution:ResolutionResult?=null
         val errors=changed.loadErrors.toMutableList()
         if(request.context!=null && changed.valid) {
@@ -182,18 +191,19 @@ class KnowledgeWorkspace(root:Path) {
                 val decoded=RuleYamlCodec.decode(text)
                 rules+=decoded
                 runCatching {
-                    val mappings=ruleNodes(text)
-                    decoded.zip(mappings).forEach { (rule,node) ->
+                    val document=Compose(settings()).composeString(text).orElseThrow() as MappingNode
+                    val version=(document.value.single { (it.keyNode as ScalarNode).value=="schemaVersion" }.valueNode as ScalarNode).value
+                    decoded.zip(ruleNodes(document)).forEachIndexed { ordinal,(rule,node) ->
                         val start=lineStart(text,index(text,node.startMark.get().index))
                         val end=contentEnd(text,node)
                         val raw=text.substring(start,end)
                         val indent=raw.takeWhile { it==' ' }
-                        if(!raw.trimStart().startsWith("- ")) return@forEach
-                        val standalone="schemaVersion: 4\nrules:\n"+raw.lines().joinToString("\n") { "  "+it.removePrefix(indent) }+"\n"
-                        // Legacy documents are readable; only losslessly v4-compatible editor sources are writable.
-                        if(RuleYamlCodec.decode(standalone).single()!=rule) return@forEach
-                        sources[rule.id]=RuleSource(path,digests.getValue(path),standalone)
-                        spans[rule.id]=Span(path,start,end,indent)
+                        if(!raw.trimStart().startsWith("- ")) return@forEachIndexed
+                        val standalone="schemaVersion: $version\nrules:\n"+raw.lines().joinToString("\n") { "  "+it.removePrefix(indent) }+"\n"
+                        if(runCatching { RuleYamlCodec.decode(standalone).single() }.getOrNull()!=rule) return@forEachIndexed
+                        val source=RuleSource(path,digests.getValue(path),standalone)
+                        if(version=="4") sources[rule.id]=source
+                        spans[rule.id]=Span(source,start,end,indent,ordinal)
                     }
                 }
             } catch(_:Exception) { errors+=KnowledgeSourceError(path,"invalid YAML rule document") }
@@ -228,28 +238,43 @@ class KnowledgeWorkspace(root:Path) {
         return raw.lines().joinToString("\n") { it.removePrefix(indent) }
     }
 
-    private fun updateStatus(text:String,status:String,approval:Approval?):String {
+    private fun decideYaml(text:String,span:Span,decided:KnowledgeRule):String {
+        val node=ruleNodes(text)[span.ordinal]
+        val status=node.value.singleOrNull { (it.keyNode as? ScalarNode)?.value=="status" }?.valueNode as? ScalarNode
+            ?: fail("invalid_rule","candidate requires a scalar status")
+        val start=index(text,status.startMark.get().index)
+        val end=index(text,status.endMark.get().index)
+        if (start<span.start || end>span.end || status.startMark.get().line!=status.endMark.get().line) {
+            fail("invalid_rule","candidate status must be a single-line value inside its own rule")
+        }
+        val prefix=text.substring(0,start)+decided.status.name.lowercase()
+        val approval=decided.approval ?: return prefix+text.substring(end)
+        // Insert below the status line, keeping its comment, original line endings and all other bytes.
+        val lineEnd=text.indexOfAny(charArrayOf('\r','\n'),end).let { if(it<0) text.length else it }
+        val separator=when {
+            text.startsWith("\r\n",lineEnd) -> "\r\n"
+            text.startsWith("\r",lineEnd) -> "\r"
+            lineEnd==text.length && "\r\n" in text -> "\r\n"
+            else -> "\n"
+        }
+        val block=approvalYaml(approval," ".repeat(node.startMark.get().column)).trimEnd('\n').replace("\n",separator)
+        return prefix+text.substring(end,lineEnd)+separator+block+text.substring(lineEnd)
+    }
+
+    private fun resetApproval(text:String):String {
         val node=ruleNodes(text).single()
         val edits=mutableListOf<Triple<Int,Int,String>>()
         node.value.forEach { tuple ->
             when((tuple.keyNode as ScalarNode).value) {
-                "status" -> edits+=Triple(index(text,tuple.valueNode.startMark.get().index),index(text,tuple.valueNode.endMark.get().index),status)
+                "status" -> edits+=Triple(index(text,tuple.valueNode.startMark.get().index),index(text,tuple.valueNode.endMark.get().index),"candidate")
                 "approval" -> {
                     val start=lineStart(text,index(text,tuple.keyNode.startMark.get().index))
-                    val end=contentEnd(text,tuple.valueNode)
-                    val indent=text.substring(start,index(text,tuple.keyNode.startMark.get().index))
-                    val replacement=approval?.let { approvalYaml(it,indent) } ?: ""
-                    edits+=Triple(start,end,replacement.trimEnd('\n'))
+                    edits+=Triple(start,contentEnd(text,tuple.valueNode),"")
                 }
             }
         }
         var result=text
         edits.sortedByDescending { it.first }.forEach { (start,end,replacement) -> result=result.substring(0,start)+replacement+result.substring(end) }
-        if(approval!=null && node.value.none { (it.keyNode as ScalarNode).value=="approval" }) {
-            val end=contentEnd(result,ruleNodes(result).single())
-            val indent=" ".repeat(node.startMark.get().column)
-            result=result.substring(0,end)+"\n"+approvalYaml(approval,indent).trimEnd('\n')+result.substring(end)
-        }
         return result
     }
 
@@ -260,9 +285,9 @@ class KnowledgeWorkspace(root:Path) {
         approval.team?.let { append(indent+"  team: "+quote(it)+"\n") }
         append(indent+"  approvedAt: "+quote(approval.approvedAt.toString())+"\n")
     }
-    private fun quote(value:String)="'"+value.replace("'","''")+"'"
-    private fun ruleNodes(text:String):List<MappingNode> {
-        val node=Compose(settings()).composeString(text).orElseThrow() as MappingNode
+    private fun quote(value:String)="\""+value.replace("\\","\\\\").replace("\"","\\\"")+"\""
+    private fun ruleNodes(text:String)=ruleNodes(Compose(settings()).composeString(text).orElseThrow() as MappingNode)
+    private fun ruleNodes(node:MappingNode):List<MappingNode> {
         val sequence=node.value.single { (it.keyNode as? ScalarNode)?.value=="rules" }.valueNode as SequenceNode
         return sequence.value.map { it as MappingNode }
     }

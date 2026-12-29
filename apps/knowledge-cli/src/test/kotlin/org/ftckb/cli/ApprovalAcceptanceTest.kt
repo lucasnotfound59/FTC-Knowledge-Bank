@@ -139,7 +139,7 @@ class ApprovalAcceptanceTest {
     }
 
     private fun writeKnowledge(root:Path):Path {
-        val knowledge=Files.createDirectories(root.resolve("knowledge"))
+        val knowledge=Files.createDirectories(root.resolve("knowledge")).toRealPath()
         Files.writeString(knowledge.resolve("rules.yaml"),"""
             schemaVersion: 1
             rules:

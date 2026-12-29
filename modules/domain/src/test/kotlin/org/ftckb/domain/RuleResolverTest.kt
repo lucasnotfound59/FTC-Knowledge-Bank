@@ -66,6 +66,33 @@ class RuleResolverTest {
         assertEquals(listOf(ExcludedRule("shared.candidate",listOf("status"))),result.excludedRules)
     }
 
+    @Test fun `preview compares candidates individually without giving them approvals`() {
+        val context=RuleContext("20827","2025-2026",setOf("ftclib-command"))
+        val candidate=rule("shared.candidate","naming",RuleAuthority.SHARED).copy(
+            approval=null,status=RuleStatus.CANDIDATE,policyLevel=PolicyLevel.GLOBAL,
+            applicability=RuleApplicability(teams=setOf("20827"),profiles=setOf("command-based")))
+        val shared=rule("shared.winner","naming",RuleAuthority.SHARED)
+        val lower=candidate.copy(id="shared.other")
+        val tie=shared.copy(policyLevel=PolicyLevel.GLOBAL)
+        val official=rule("official.winner","naming",RuleAuthority.OFFICIAL)
+        for ((baseline,effect) in listOf(null to CandidateEffect.ADD,shared to CandidateEffect.REPLACE,
+            tie to CandidateEffect.CONFLICT,official to CandidateEffect.OVERRIDDEN)) {
+            val rules=listOfNotNull(lower,baseline,candidate)
+            val preview=RuleResolver.previewCandidates(rules,context)
+            assertEquals(setOf("command-based","ftclib-command"),preview.profiles)
+            assertEquals(listOf(candidate,lower),preview.impacts.map { it.candidate })
+            assertTrue(preview.impacts.all { it.effect==effect && it.currentRuleId==baseline?.id })
+            assertTrue(preview.impacts.all { it.candidate.approval==null && it.candidate.status==RuleStatus.CANDIDATE })
+            assertEquals(listOfNotNull(baseline),RuleResolver.resolve(rules,context).activeRules)
+        }
+        val excluded=RuleResolver.previewCandidates(listOf(candidate),RuleContext("16093","2025-2026",emptySet()))
+        assertEquals(CandidateEffect.OUT_OF_SCOPE,excluded.impacts.single().effect)
+        assertEquals(listOf("profile","team"),excluded.impacts.single().exclusions)
+        val conflict=RuleResolver.previewCandidates(listOf(shared,shared.copy(id="shared.peer"),candidate),context)
+        assertTrue(conflict.impacts.isEmpty())
+        assertEquals(listOf("naming"),conflict.conflicts.map { it.topic })
+    }
+
     @Test fun `season and command profile applicability exclude and include rules`() {
         val command=rule("shared.command","architecture",RuleAuthority.SHARED).copy(
             applicability=RuleApplicability(seasons=setOf("2025-2026"),profiles=setOf("command-based"))

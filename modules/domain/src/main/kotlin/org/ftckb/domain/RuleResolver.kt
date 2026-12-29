@@ -23,6 +23,19 @@ data class ResolutionResult(
     val excludedRules:List<ExcludedRule>,val overriddenRules:List<OverriddenRule>
 )
 
+enum class CandidateEffect { ADD, REPLACE, OVERRIDDEN, CONFLICT, OUT_OF_SCOPE }
+
+data class CandidateImpact(
+    val candidate:KnowledgeRule,
+    val effect:CandidateEffect,
+    val currentRuleId:String?,
+    val exclusions:List<String>
+)
+
+data class CandidatePreview(
+    val profiles:Set<String>,val conflicts:List<RuleConflict>,val impacts:List<CandidateImpact>
+)
+
 object RuleResolver {
     fun resolve(rules:List<KnowledgeRule>,context:RuleContext):ResolutionResult {
         require(context.team==null || RuleIdentity.isCanonicalTeam(context.team)) {
@@ -46,7 +59,7 @@ object RuleResolver {
                 if (rule.applicability.teams.isNotEmpty() && context.team !in rule.applicability.teams) add("team")
                 if (rule.applicability.seasons.isNotEmpty() && context.season !in rule.applicability.seasons) add("season")
                 if (!profiles.containsAll(rule.applicability.profiles)) add("profile")
-                // TEST is an explicit, ephemeral user designation: only the two rules that
+                // TEST is an explicit, ephemeral user designation: only the rules that
                 // mandate formal command architecture are exempted, and every other
                 // exclusion reason is still reported alongside the work-mode reason.
                 if (context.workMode==WorkMode.TEST && rule.id in WorkMode.ARCHITECTURE_MANDATE_RULE_IDS) {
@@ -70,5 +83,30 @@ object RuleResolver {
             }
         }
         return ResolutionResult(active.sortedBy { it.id },conflicts,profiles,excluded,overridden.sortedBy { it.ruleId })
+    }
+
+    /**
+     * Consider each candidate separately against the current winner. No synthetic approval is
+     * created, and the return type cannot be mistaken for active rules. Applicability (including
+     * inherited profiles) is taken from real resolution, ignoring only the candidate status.
+     */
+    fun previewCandidates(rules:List<KnowledgeRule>,context:RuleContext):CandidatePreview {
+        val current=resolve(rules,context)
+        if (current.conflicts.isNotEmpty()) return CandidatePreview(current.profiles,current.conflicts,emptyList())
+        val winners=current.activeRules.associateBy { it.topic }
+        val exclusions=current.excludedRules.associate { it.ruleId to it.reasons }
+        val impacts=rules.filter { it.status==RuleStatus.CANDIDATE }.sortedBy { it.id }.map { rule ->
+            val reasons=exclusions.getValue(rule.id)-"status"
+            val winner=winners[rule.topic]
+            val effect=when {
+                reasons.isNotEmpty() -> CandidateEffect.OUT_OF_SCOPE
+                winner==null -> CandidateEffect.ADD
+                RulePolicy.level(rule).rank>RulePolicy.level(winner).rank -> CandidateEffect.REPLACE
+                RulePolicy.level(rule)==RulePolicy.level(winner) -> CandidateEffect.CONFLICT
+                else -> CandidateEffect.OVERRIDDEN
+            }
+            CandidateImpact(rule,effect,winner?.id,reasons)
+        }
+        return CandidatePreview(current.profiles,emptyList(),impacts)
     }
 }

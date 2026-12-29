@@ -185,7 +185,7 @@ private fun runCliBody(
     }
 }
 
-const val FTCKB_VERSION="2.1.0"
+const val FTCKB_VERSION="2.2.0"
 
 private fun printTopLevelHelp(out:PrintStream) {
     out.println("ftckb - FTC Knowledge Bank command line agent (v$FTCKB_VERSION)")
@@ -198,8 +198,10 @@ private fun printTopLevelHelp(out:PrintStream) {
     out.println("  check <repo-root> --knowledge PATH --team N --season YYYY-YYYY (--profile NAME [--profile NAME ...] | --generic-profile) [--diff FILE] [--work-mode normal|test|dev] [--json]")
     out.println("      check the diff using the same explicit profile as resolve; no API key required")
     out.println("  candidates <knowledge-root> [--details [--id RULE_ID]] [--json]")
-    out.println("      list candidates; --details exports complete read-only review (--id requires --details)")
-    out.println("  approve | reject <knowledge-root> --id X --approver NAME --role ROLE [--team N]")
+    out.println("      list candidates; --details exports complete read-only review (--id requires --details or --preview)")
+    out.println("  "+CANDIDATE_PREVIEW_USAGE.removePrefix("usage: ftckb "))
+    out.println("      try candidates individually against a patch, without approval or enforcement")
+    out.println("  approve | reject <knowledge-root> --id X --approver NAME --role ROLE [--team N] [--expected-version SHA256]")
     out.println("      approve or reject a candidate rule")
     out.println("  extract --repo PATH --team N --provider NAME [options]")
     out.println("      propose candidate rules from a repository")
@@ -215,7 +217,7 @@ private fun printTopLevelHelp(out:PrintStream) {
     out.println("exit codes: 0 ok | 1 check hard violation | 2 knowledge/context/conflict failure | 64 usage error")
     out.println("machine contract for external agents: docs/kernel-contract.md")
     out.println("resolve/check require exactly one profile mode; --profile NAME may be repeated")
-    out.println("work modes: normal (default) | test (user-designated test code; exempts the two architecture rules) | dev (scoped --diff; hard findings become soft, exit 0)")
+    out.println("work modes: normal (default) | test (user-designated test code; exempts four architecture rules) | dev (scoped --diff; hard findings become soft, exit 0)")
     out.println("example: ftckb resolve knowledge --team 20827 --season 2025-2026 --generic-profile --json")
     out.println("example: ftckb check <repo-root> --knowledge knowledge --team 20827 --season 2025-2026 --profile command-based --json")
     out.println("note: the CLI version ($FTCKB_VERSION) is independent of the kernel contract schemaVersion (${KernelJson.SCHEMA_VERSION})")

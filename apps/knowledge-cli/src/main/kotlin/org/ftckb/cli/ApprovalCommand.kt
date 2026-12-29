@@ -2,25 +2,20 @@ package org.ftckb.cli
 
 import com.fasterxml.jackson.databind.json.JsonMapper
 import java.io.PrintStream
-import java.nio.file.Files
 import java.nio.file.Path
-import java.time.Instant
-import java.util.regex.Pattern
-import org.ftckb.domain.Approval
-import org.ftckb.domain.ApprovalPolicy
 import org.ftckb.domain.Approver
 import org.ftckb.domain.ApproverRole
-import org.ftckb.domain.KnowledgeRule
 import org.ftckb.domain.RuleStatus
-import org.ftckb.domain.RuleValidator
 import org.ftckb.knowledge.FileKnowledgeRepository
-import org.ftckb.knowledge.RuleYamlCodec
+import org.ftckb.knowledge.KnowledgeMutationException
+import org.ftckb.knowledge.KnowledgeWorkspace
+import org.ftckb.knowledge.RuleMutationAction
+import org.ftckb.knowledge.RuleMutationRequest
 
 /**
  * Approval flow for candidate rules: list candidates, approve (candidate ->
  * approved with an authorization-checked approval block), reject.
- * Edits are surgical (only the target rule block) and atomic (temp file
- * validated before the original is replaced).
+ * Dashboard and CLI use the same versioned, full-library write transaction.
  */
 internal fun runApprovalCommand(command:String,args:List<String>,out:PrintStream):Int {
     return when (command) {
@@ -32,10 +27,12 @@ internal fun runApprovalCommand(command:String,args:List<String>,out:PrintStream
 }
 
 private fun runCandidates(args:List<String>,out:PrintStream):Int {
+    if ("--preview" in args) return runCandidatePreview(args,out)
     if ("--details" in args) return runCandidateReviewExport(args,out)
     if (args==listOf("--help")) {
         out.println("usage: knowledge-cli candidates <knowledge-root> [--details [--id RULE_ID]] [--json]")
-        out.println("default: brief candidate list; --details: complete read-only review; --id requires --details")
+        out.println(CANDIDATE_PREVIEW_USAGE)
+        out.println("default: brief candidate list; --details: complete read-only review; --id requires --details or --preview")
         out.println("details uses one safe snapshot and rejects symbolic links; missing source is exported as null")
         return 0
     }
@@ -92,21 +89,21 @@ private fun runApproveReject(args:List<String>,out:PrintStream,approve:Boolean):
     val verb=if (approve) "approve" else "reject"
     if (args==listOf("--help")) {
         out.println("usage: knowledge-cli $verb <knowledge-root> --id RULE_ID --approver NAME "+
-            "--role team_software_lead|overall_software_lead [--team N]")
+            "--role team_software_lead|overall_software_lead [--team N] [--expected-version SHA256]")
+        out.println("Use knowledge.version from candidates --details or knowledgeVersion from candidates --preview to require the reviewed snapshot.")
         return 0
     }
     if (args.isEmpty()) {
         out.println("missing <knowledge-root>")
         return 64
     }
-    val root=Path.of(args[0])
     val pairs=args.drop(1)
     if (pairs.size%2!=0) {
         out.println("$verb options must be flag-value pairs")
         return 64
     }
     val optionPairs=pairs.chunked(2)
-    val allowed=setOf("--id","--approver","--role","--team")
+    val allowed=setOf("--id","--approver","--role","--team","--expected-version")
     val unknown=optionPairs.firstOrNull { it[0] !in allowed }
     if (unknown!=null) {
         out.println("unknown $verb option: ${unknown[0]}")
@@ -115,6 +112,10 @@ private fun runApproveReject(args:List<String>,out:PrintStream,approve:Boolean):
     val duplicate=optionPairs.groupBy { it[0] }.entries.firstOrNull { it.value.size>1 }
     if (duplicate!=null) {
         out.println("duplicate $verb option: ${duplicate.key}")
+        return 64
+    }
+    if (args.first().isBlank() || args.first().startsWith("--") || optionPairs.any { it[1].startsWith("--") }) {
+        out.println("$verb requires a knowledge root and a value for each option")
         return 64
     }
     val values=optionPairs.associate { it[0] to it[1] }
@@ -140,117 +141,40 @@ private fun runApproveReject(args:List<String>,out:PrintStream,approve:Boolean):
         out.println("invalid value for --team: expected digits only")
         return 64
     }
-    val loaded=try {
-        FileKnowledgeRepository.load(root)
-    } catch (exception:Exception) {
-        val detail=exception.message?.lineSequence()?.firstOrNull()?.trim().orEmpty()
-        out.println("error loading knowledge: ${detail.ifEmpty { exception.javaClass.simpleName }}")
-        return 2
+    val expectedVersion=values["--expected-version"]
+    if (expectedVersion!=null && !Regex("[0-9a-f]{64}").matches(expectedVersion)) {
+        out.println("invalid value for --expected-version: expected 64 lowercase hexadecimal characters")
+        return 64
     }
-    val rule=loaded.rules.firstOrNull { it.id==values.getValue("--id") }
-    if (rule==null) {
-        out.println("$verb refused: rule not found: ${values.getValue("--id")}")
-        return 2
-    }
-    if (rule.status!=RuleStatus.CANDIDATE) {
-        out.println("$verb refused: rule is not a candidate (status=${rule.status.name.lowercase()})")
-        return 2
-    }
+    val id=values.getValue("--id")
     val approver=Approver(values.getValue("--approver"),role,values["--team"])
-    if (!ApprovalPolicy.authorize(rule.authority,rule.applicability.teams,approver)) {
-        out.println("$verb refused: approval is not authorized for rule authority and teams")
+    val action=if (approve) RuleMutationAction.APPROVE else RuleMutationAction.REJECT
+    fun refuse(reason:String):Int {
+        out.println("$verb refused: $reason")
         return 2
     }
-    val approval=if (approve) Approval(
-        approver=values.getValue("--approver"),
-        role=role,
-        team=values["--team"],
-        approvedAt=Instant.now()
-    ) else null
-    val target=locateRuleFile(root,rule.id)
-    if (target==null) {
-        out.println("$verb refused: unable to locate the rule file")
-        return 2
-    }
-    val original=try {
-        Files.readString(target)
-    } catch (_:Exception) {
-        out.println("$verb refused: unable to read the rule file")
-        return 2
-    }
-    val edited=editRuleBlock(original,rule.id,approve,approval)
-    if (edited==null) {
-        out.println("$verb refused: unable to locate the rule block in the file")
-        return 2
-    }
-    val decoded=try {
-        RuleYamlCodec.decode(edited)
-    } catch (exception:Exception) {
-        val detail=exception.message?.lineSequence()?.firstOrNull()?.trim().orEmpty()
-        out.println("$verb refused: edited file does not parse: ${detail.ifEmpty { exception.javaClass.simpleName }}")
-        return 2
-    }
-    val violations=decoded.flatMap(RuleValidator::validate)
-    if (violations.isNotEmpty()) {
-        out.println("$verb refused: edited rule fails validation")
-        violations.sortedWith(compareBy({ it.ruleId },{ it.field })).forEach {
-            out.println("error rule=${it.ruleId} field=${it.field} message=${it.message}")
-        }
-        return 2
-    }
+    val stale="knowledge changed; review the current rule before retrying"
     try {
-        val temporary=Files.createTempFile(target.parent,"ftckb-approve",".tmp")
-        Files.writeString(temporary,edited)
-        Files.move(temporary,target,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-    } catch (_:Exception) {
-        out.println("$verb refused: unable to write the rule file")
-        return 2
+        val workspace=KnowledgeWorkspace(Path.of(args.first()))
+        val snapshot=workspace.snapshot()
+        if (expectedVersion!=null && expectedVersion!=snapshot.version) return refuse(stale)
+        if (!snapshot.valid) return refuse("invalid knowledge library; run ftckb validate before retrying")
+        val rule=snapshot.rules.singleOrNull { it.id==id } ?: return refuse("rule not found: $id")
+        if (rule.status!=RuleStatus.CANDIDATE) {
+            return refuse("rule is not a candidate (status=${rule.status.name.lowercase()})")
+        }
+        val preview=workspace.preview(RuleMutationRequest(action,id,snapshot.version,approver=approver))
+        workspace.apply(preview.previewId)
+    } catch (failure:KnowledgeMutationException) {
+        return refuse(when(failure.code) {
+            "approval_denied" -> "approval is not authorized for rule authority and teams"
+            "stale_preview" -> stale
+            else -> "${failure.code}: ${failure.message}"
+        })
+    } catch (_:java.nio.file.InvalidPathException) {
+        out.println("invalid <knowledge-root>")
+        return 64
     }
-    out.println(if (approve) "approved=${rule.id}" else "rejected=${rule.id}")
+    out.println(if (approve) "approved=$id" else "rejected=$id")
     return 0
 }
-
-private fun locateRuleFile(root:Path,id:String):Path? {
-    val files=try {
-        Files.walk(root).use { paths ->
-            paths.filter { Files.isRegularFile(it) && it.fileName.toString().let { name -> name.endsWith(".yaml")||name.endsWith(".yml") } }
-                .sorted()
-                .toList()
-        }
-    } catch (_:Exception) {
-        return null
-    }
-    return files.firstOrNull { file ->
-        runCatching { RuleYamlCodec.decode(Files.readString(file)).any { it.id==id } }.getOrDefault(false)
-    }
-}
-
-private fun editRuleBlock(original:String,id:String,approve:Boolean,approval:Approval?):String? {
-    val lines=original.lines()
-    val idPattern=Regex("^\\s*-\\s+id:\\s*$id\\s*$")
-    val start=lines.indexOfFirst { idPattern.matches(it) }
-    if (start<0) return null
-    val indent=" ".repeat(lines[start].indexOfFirst { it=='-' })
-    val blockEnd=lines.drop(start+1).indexOfFirst { line ->
-        line.startsWith(indent+"- ") || line.trimStart().startsWith("schemaVersion")
-    }.let { if (it<0) lines.size else start+1+it }
-    val statusPattern=Regex("^\\s*status:\\s*[a-z]+\\s*$")
-    val statusIndex=(start+1 until blockEnd).firstOrNull { statusPattern.matches(lines[it]) } ?: return null
-    val statusIndent=lines[statusIndex].takeWhile { it==' ' }.length
-    val newStatus=if (approve) "approved" else "rejected"
-    val approvalInfo=if (approve) approval ?: return null else null
-    val result=lines.toMutableList()
-    result[statusIndex]=" ".repeat(statusIndent)+"status: $newStatus"
-    if (approvalInfo!=null) {
-        val block=mutableListOf<String>()
-        block+=" ".repeat(statusIndent)+"approval:"
-        block+=" ".repeat(statusIndent+2)+"approver: "+quote(approvalInfo.approver)
-        block+=" ".repeat(statusIndent+2)+"role: "+approvalInfo.role.name.lowercase()
-        approvalInfo.team?.let { block+=" ".repeat(statusIndent+2)+"team: "+quote(it) }
-        block+=" ".repeat(statusIndent+2)+"approvedAt: "+approvalInfo.approvedAt.toString()
-        result.addAll(statusIndex+1,block)
-    }
-    return result.joinToString("\n")+"\n"
-}
-
-private fun quote(value:String):String="\""+value.replace("\\","\\\\").replace("\"","\\\"")+"\""

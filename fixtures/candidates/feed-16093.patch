@@ -1,0 +1,5 @@
+diff --git a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo.java b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo.java
+--- a/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo.java
++++ b/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo.java
+@@ -34,0 +35 @@
++        double elapsedSinceOpen = now - gateOpenTime;

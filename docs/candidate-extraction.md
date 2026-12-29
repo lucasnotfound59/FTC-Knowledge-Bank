@@ -1,4 +1,4 @@
-# 候选规范自动提取与审批流（设计）
+# 候选规则的提取、试跑与审批
 
 目标：把队伍代码仓库里的既有模式自动变成**待审批的候选规则**（status=candidate、无 approval、带 Git 证据），
 由总软件负责人/队伍软件负责人审批后生效。这是知识库自动增长闭环：`提取 → 审批 → 裁决 → 被外部 Agent 消费`。
@@ -17,13 +17,18 @@ ftckb candidates <knowledge-root> [--json]
 ftckb candidates <knowledge-root> --details
 ftckb candidates <knowledge-root> --details --id global.hardware-access-candidate --json
 
-# 审批：candidate → approved（ApprovalPolicy 强校验）
+# 使用一份明确的补丁试跑，每条候选单独与当前已批准规则比较
+ftckb candidates knowledge --preview --team 20827 --season 2026-2027 \
+    --profile command-based --diff fixtures/candidates/feed-20827.patch \
+    --id team-20827.biobuzz-shoot-feed-gating --json
+
+# 协议示意。须先获得授权，再传入实际审批人、角色及已核对的版本
 ftckb approve <knowledge-root> --id team-20827.some-topic --approver NAME \
-             --role team_software_lead|overall_software_lead [--team 20827]
+             --role team_software_lead --team 20827 [--expected-version SHA256]
 
 # 驳回：candidate → rejected
 ftckb reject <knowledge-root> --id team-20827.some-topic --approver NAME \
-             --role team_software_lead|overall_software_lead [--team 20827]
+             --role team_software_lead --team 20827 [--expected-version SHA256]
 ```
 
 `extract --output` 缺省为 `knowledge/teams/<team>/extracted-<yyyyMMdd-HHmmss>.yaml`（与知识根目录同构，
@@ -33,7 +38,7 @@ ftckb reject <knowledge-root> --id team-20827.some-topic --approver NAME \
 
 AI 规则工作使用确定性 CLI，不依赖 Dashboard；人需要查看规则或已有审计时再按[新手入口](getting-started.md)打开。`--details` 为现有 candidates 的独立只读入口：不写规则、approval、锁文件或审计 events/reviews，不调用模型、网络、resolver 或 Standardizer；不验证证据真伪，也不决定某项目的适用性。
 
-首个参数是知识根目录；之后 `--details` 恰好一次，`--id RULE_ID` 和 `--json` 各至多一次，顺序任意。`--id` 只在详细模式可用。重复／未知选项、多余位置参数、缺值、空值、非法 ID 或详细模式中混入 `--help` 均为 usage／64。查看帮助用 `ftckb candidates --help`。
+首个参数是知识根目录；之后 `--details` 恰好一次，`--id RULE_ID` 和 `--json` 各至多一次，顺序任意。`--id` 可用于详细导出或补丁试跑。两种模式互斥。重复／未知选项、多余位置参数、缺值、空值、非法 ID 或详细模式中混入 `--help` 均为 usage／64。查看帮助用 `ftckb candidates --help`。
 
 详细 JSON 使用 `format:"ftckb-candidate-review"`、`formatVersion:1`、`command:"candidates"` 和 `ok`，**没有 schemaVersion**，不改变 kernel JSON v2、Dashboard API 或 YAML v4。成功输出包含 `readOnly:true`、`contextEvaluated:false`、`knowledge:{root,version}` 和按 rule.id 排序的 `candidates`。每张卡片包含：
 
@@ -58,6 +63,28 @@ AI 规则工作使用确定性 CLI，不依赖 Dashboard；人需要查看规则
 
 真实批准仍须负责人明确批准最终正文及范围，并提供姓名和角色声明，使用现有显式审批命令或 Dashboard preview/apply。若导出后文件变化，须重新导出、重审并做当前预览；旧卡片不能保证当前内容未变。
 
+### 用补丁试跑候选
+
+在上面的命令中移除 `--id`，可对所有范围匹配的候选逐条试跑。示例来自[两队对照指南](../knowledge/guides/architecture/biobuzz.md)，它解释了为什么同一项送料改动在不同机器人上要检查不同的时序。只审查某条时使用 `--id`，即使上下文不匹配也能看到具体排除原因。
+
+试跑读取一次知识快照，要求显式提供队号、相邻年份的赛季、命名 profile 或 `--generic-profile`，以及不超过 8 MiB 的 UTF-8 unified diff。它使用 normal 的裁决语义，不扫描工作区，不运行模型，不写审批、审计或收据。已批准规则有冲突时先处理真实冲突。每个候选**独立**与目前生效的同主题规则比较，不模拟整批同时批准。
+
+| `effect` | 如果仅这条候选获批 |
+| --- | --- |
+| `add` | 当前没有同主题生效规则，可以试跑 |
+| `replace` | 候选的有效层级更高，可以试跑。原规则 ID 在 `currentRuleId` 中 |
+| `overridden` | 已有规则层级更高，候选不会生效 |
+| `conflict` | 与现有规则同层并列，须先解决冲突 |
+| `out_of_scope` | 队号、赛季或 profile 不符。用 `--id` 查看 `exclusions` |
+
+只读返回格式为 `format=ftckb-candidate-preview`、`formatVersion=1`、`readOnly=true`、`enforced=false`。使用 `--json` 时，成功和错误都输出一行 JSON。成功包含 `team`、`season`、展开后的 `profiles`、`knowledgeVersion`、补丁中独立路径数 `changedFiles`、`matchedRules`，以及按规则 ID 排序的 `candidates`。每项保留 `ruleId`、标题、指令、来源文件、影响和命中位置，不回显补丁正文。
+
+- `signal=conditional_soft` 按路径报告首个命中行。只有路径命中时 `line=null`。
+- `signal=hard` 列出候选硬检查本来会发现的条目，包含检查类型、位置和说明。
+- `matchedRules` 只统计以上两种命中，每条规则计一次。`unconditional_soft` 单独表示无条件提醒，`none` 表示未命中，`not_evaluated` 表示因范围或优先级未执行。
+
+试跑完成退出 0，包括发现潜在硬违规或候选会引起冲突的情形。参数错误退出 64。缺失或不兼容的 profile、无效知识、已生效规则冲突、未知 ID、非候选、坏补丁或输出超过 1 MiB 均退出 2。需要正式合规结果时，仍须独立执行 `resolve` 和 `check`。
+
 ## 2. 提取流水线（模型提议 + 主机强校验）
 
 1. **仓库画像**：`RepositoryIndex.build(repo)` → supported 检查、sourceModules/markers/documents、文件清单（相对路径+行数，有界）。
@@ -77,13 +104,13 @@ AI 规则工作使用确定性 CLI，不依赖 Dashboard；人需要查看规则
    每条规则上方写 `# confidence: high|medium|low` 注释（YAML 注释合法、加载器忽略，不改 schema）。
    写完对输出文件跑一次 `RuleValidator` + 知识加载校验；不通过则整个文件不落盘。
 
-## 3. 审批流（外科式 YAML 编辑 + 授权强校验）
+## 3. 按审阅版本批准或拒绝
 
-- **定位**：扫描知识根目录，找到包含 `- id: <目标 id>` 的规则块（到下一个同级 `- id:` 为止）。
-- **编辑**：`status: candidate` → `status: approved`（或 rejected），并插入 approval 块（approver/role/approvedAt=UTC now，team 规则带 team）。
-- **授权**：`ApprovalPolicy.authorize` —— official/shared 规则只允许 `overall_software_lead`；team 规则只允许该队的 `team_software_lead`（`--team` 必须等于规则 applicable 队伍）。
-- **原子性**：先写临时文件 → 加载+校验（0 violations）→ 再替换原文件；校验失败则原文件不动。
-- **拒绝情形**：规则不存在 / 非 candidate / 角色不匹配 / 校验失败 —— 全部退出码 2，消息可机器读。
+1. 先确认完整内容和适用范围。使用 `--details --json` 的 `knowledge.version` 或 `--preview --json` 的 `knowledgeVersion` 固定已审阅版本。两者都是知识库内所有 YAML 相对路径和文件字节计算出的摘要，包含注释。摘要不标识审阅人或绝对目录。
+2. 取得明确批准或拒绝决定。official 和 shared 的审批角色为 `overall_software_lead`，team 规则要求 `team_software_lead` 和唯一匹配的 `--team`。角色为操作者声明，不验证身份。
+3. 在批准或拒绝命令中传入 `--expected-version` 和已核对的 64 位小写十六进制摘要。即使只改了旁边文件的一行注释，也会拒绝过期决定并返回 2。参数格式错误返回 64。旧命令省略该选项时仍会复核本次操作内的变化，无法识别更早一次审阅之后的变化。
+4. CLI 与管理台复用同一写入事务。按 YAML 节点精确定位 ID 和状态，保留相邻规则和多行正文。它在写入前校验整库，在锁内再次核对版本，以原子替换保存目标文件。旧版 v1–v3 可独立解码的块式候选仍可操作。遇到符号链接、重复 ID、无效整库或无法安全定位的来源会停止。
+5. 保存后重新执行 `validate` 和真实上下文的 `resolve`，再检查补丁。整库结构通过不保证所有上下文都没有冲突。继续审阅下一条时使用新的快照摘要。
 
 ## 4. 安全与边界
 
@@ -101,7 +128,7 @@ AI 规则工作使用确定性 CLI，不依赖 Dashboard；人需要查看规则
 - 重复依赖（同一库两个版本同时出现）；
 - 注释掉的代码。
 
-测试落在 apps/knowledge-cli 的离线验收（无需网络），与现有 391 项并行。
+测试落在 apps/knowledge-cli 的离线验收（无需网络），与提取、候选试跑和审批事务的回归测试一起执行。
 
 ## 6. 不在本期范围
 
