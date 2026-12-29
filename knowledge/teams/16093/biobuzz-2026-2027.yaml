@@ -1,0 +1,522 @@
+# 16093 BIOBUZZ 队内候选。固定提交仅作代码证据，未包含审批。
+schemaVersion: 4
+rules:
+  - id: team-16093.biobuzz-auto-schedulers
+    topic: biobuzz-auto-schedulers
+    title: "明确 SolversLib 与 Ivy 在自动阶段各自调度什么"
+    instruction: >-
+      审阅已有 AutoCommandBase 时，先沿 CommandOpModeEx 核对生命周期。此提交用 SolversLib 注册机构，在 START 由 Ivy 调度 runAutoCommand() 返回的自动流程。
+      对照 run() 中 super.run()、follower.update()、Scheduler.execute()、更新目标与 aim.update() 的顺序，确认每个机构只有一个调度者，避免一轮更新两次。
+      不因旧代码使用 Ivy 就以它替代正式运行时或让两套调度器同时控制同一机构。中断时核对停止指令是否真正写入硬件，不能仅凭状态赋值或 reset() 推断已停止。
+    rationale: >-
+      两套调度器共存，Ivy 的路径编排和 SolversLib 机构周期在不同调用位置运行。重复调度会改变控制时序。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["16093"]
+      seasons: ["2026-2027"]
+      profiles: [command-based]
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/CommandOpModeEx.java"
+        symbol: "runOpMode"
+        line: 15
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+        symbol: "initialize"
+        line: 57
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+        symbol: "onStart"
+        line: 101
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+        symbol: "run"
+        line: 109
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+        symbol: "end"
+        line: 137
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/TransferSubsystem.java"
+        symbol: "stop"
+        line: 62
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/TransferSubsystem.java"
+        symbol: "periodic"
+        line: 109
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/CommandOpModeEx.java"
+        addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/*.java"
+        addedLinePatterns:
+          - '\b(?:Scheduler|runAutoCommand|register|super\s*\.\s*run|(?:follower|aim)\s*\.\s*(?:update|periodic))\b'
+
+  - id: team-16093.biobuzz-route-timeout
+    topic: biobuzz-route-timeout
+    title: "区分路径段总时限和终点约束"
+    instruction: >-
+      只对需要限制全程耗时的自动路径使用 TipAutoBase.followWithTimeout。区分路径上的 timeoutConstraint 与从出发开始的 raceWith(waitMs(...))。
+      路径命令收到 INTERRUPTED 时停止当前 Follower，OpMode 中途结束也要走 onAutoStopped。复核正常到达、计时先结束和手动 STOP 三种分支，超时不能当作已到位的证据。
+    rationale: >-
+      路径终点约束和整段限时覆盖的阶段不同。计时先结束时，后续动作可能在预期位置之外开始。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["16093"]
+      seasons: ["2026-2027"]
+      profiles: [command-based]
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/TipAutoBase.java"
+        symbol: "followWithTimeout"
+        line: 69
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/TipAutoBase.java"
+        symbol: "onAutoStopped"
+        line: 82
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/TwoTipCollaborate.java"
+        symbol: "runAutoCommand"
+        line: 24
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/*.java"
+        addedLinePatterns:
+          - '\b(?:followWithTimeout|timeoutConstraint|raceWith|INTERRUPTED|onAutoStopped|[A-Z_]+TIMEOUT_MS(?:_[A-Z]+)?)\b'
+
+  - id: team-16093.biobuzz-pose-handoff
+    topic: biobuzz-pose-handoff
+    title: "自动结束位姿只交接一次"
+    instruction: >-
+      沿用 AutoCommandBase.end() 到 PPDriveSubsystem.saveTransferredPose() 的位姿副本。TeleOp 初始化时调用一次 restorePose()，成功后清除已交接标志，失败时显式使用起点。
+      在两个 Solo 入口同步核对是否重置云台编码器。现有代码按恢复结果传入 !poseRestored，需要另查中途退出、机器人被搬动或编码器基准失效的情况。
+    rationale: >-
+      静态位姿可跨 OpMode 留存。成功读取缓存只能说明有上一份记录，不能保证这份记录仍对应实际位置和云台零点。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["16093"]
+      seasons: ["2026-2027"]
+      profiles: []
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+        symbol: "end"
+        line: 137
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/PPDriveSubsystem.java"
+        symbol: "saveTransferredPose"
+        line: 213
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/PPDriveSubsystem.java"
+        symbol: "restorePose"
+        line: 231
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo.java"
+        symbol: "initialize"
+        line: 67
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo093.java"
+        symbol: "initialize"
+        line: 69
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/PPDriveSubsystem.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo*.java"
+        addedLinePatterns:
+          - '\b(?:saveTransferredPose|savePose|restorePose|clearTransferredPose|hasTransferredPose|transferredPose|poseRestored|startPose)\b'
+
+  - id: team-16093.biobuzz-gate-feed-timing
+    topic: biobuzz-gate-feed-timing
+    title: "区分开门等待、实际送球和反转"
+    instruction: >-
+      AutoCommandBase.shoot(feedMs) 先停传送、开门，再等 GATE_TO_FEED_DELAY_MS，随后计算实际送球时长。Solo 的 getRuntime() 按秒计时，关门时重置 gateOpenTime，反转优先于送球。
+      修改时检查松开再按、反转打断和就绪条件变化。两个 Solo 入口的 REQUIRE_READY_TO_SHOOT 都可配置，须明确当前开关和各自的瞄准判据，不能假定开门必经就绪检查。
+    rationale: >-
+      自动和手动入口采用不同时间单位。复用上次开门时间或把开门等待计入送球时长，会使动作顺序不再符合预期。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["16093"]
+      seasons: ["2026-2027"]
+      profiles: []
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+        symbol: "shoot"
+        line: 186
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo.java"
+        symbol: "run"
+        line: 125
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo093.java"
+        symbol: "run"
+        line: 120
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/AutoConstants.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo*.java"
+        addedLinePatterns:
+          - '\b(?:gateOpen(?:Time)?|GATE_TO_FEED_DELAY(?:_MS)?|[A-Z_]+_GATE_MS|REQUIRE_READY_TO_SHOOT|feedMs|OUTAKE|gate\s*\.\s*(?:shoot|stop))\b'
+
+  - id: team-16093.biobuzz-aim-hysteresis
+    topic: biobuzz-aim-hysteresis
+    title: "初始化瞄准点和越界切换分别处理"
+    instruction: >-
+      START 时按当前 Y 坐标用 aimPointIndexForY 初始化瞄准点。运行中用 updateAimPointForY，仅在越过上界或下界时切换，在两界之间或恰好等于边界时保留上次选择。
+      改动分界或滞回宽度时，分别检查低侧、高侧、边界和带内往返。自动和两个 Solo 入口共用 FieldConstants，避免各自另写一次无滞回判断。
+    rationale: >-
+      启动时需要确定初值，运行时需要抵抗边界附近的定位抖动。反复使用初始化函数会丢失上一轮选择。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["16093"]
+      seasons: ["2026-2027"]
+      profiles: []
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/util/FieldConstants.java"
+        symbol: "aimPointIndexForY"
+        line: 59
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/util/FieldConstants.java"
+        symbol: "updateAimPointForY"
+        line: 51
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+        symbol: "onStart"
+        line: 101
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+        symbol: "run"
+        line: 109
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo.java"
+        symbol: "run"
+        line: 125
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo093.java"
+        symbol: "run"
+        line: 120
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/util/FieldConstants.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/FieldConstants.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/AutoCommandBase.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo*.java"
+        addedLinePatterns:
+          - '\b(?:aimPointIndexForY|updateAimPointForY|AIM_POINT_INDEX|AIM_SPLIT_Y|AIM_SPLIT_HYSTERESIS_IN|toggleAimPoint)\b'
+
+  - id: team-16093.biobuzz-aim-ownership
+    topic: biobuzz-aim-ownership
+    title: "区分云台跟踪、固定角和底盘瞄准"
+    instruction: >-
+      云台跟踪时，在机械与舵机范围交集中选择接近当前角度的等效解。目标不可达时即使已到限位也不能报锁定，仍要核对角误差、角速度误差和底盘速度。
+      holdAngle 固定角度时不报告云台锁定。TeleOpSolo093 用底盘航向误差判断瞄准，驾驶员手动转向时解除航向锁定。不要把这个入口的判据直接换成 TeleOpSolo 的 aim.isLocked()。
+    rationale: >-
+      两个 Solo 入口控制的转轴不同。固定云台、底盘航向锁定和目标可达是独立状态。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["16093"]
+      seasons: ["2026-2027"]
+      profiles: []
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/TurretAimCalculator.java"
+        symbol: "chooseTurretAngle"
+        line: 29
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimSubsystem.java"
+        symbol: "runAim"
+        line: 217
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimSubsystem.java"
+        symbol: "runHold"
+        line: 285
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimSubsystem.java"
+        symbol: "minAngle"
+        line: 421
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimSubsystem.java"
+        symbol: "maxAngle"
+        line: 427
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo.java"
+        symbol: "run"
+        line: 125
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo093.java"
+        symbol: "run"
+        line: 120
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimSubsystem.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/TurretAimCalculator.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimConfig.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo*.java"
+        addedLinePatterns:
+          - '\b(?:chooseTurretAngle|reachable|locked|isLocked|runHold|holdAngle|releaseHold|lockTolerance|minAngle|maxAngle)\b'
+          - '\b(?:chassisAim|manualTurn|unlockHeading|isHeadingLocked|aimError|TURN_OVERRIDE_THRESHOLD|LIMIT_MARGIN_DEG|(?:MIN|MAX)_ANGLE_DEG|(?:MIN|MAX)_LOCK_TOLERANCE_DEG|LOCK_MAX_RATE_ERROR_DEG|MAX_(?:STATIONARY_)?SHOOT_SPEED)\b'
+
+  - id: team-16093.biobuzz-shot-prediction
+    topic: biobuzz-shot-prediction
+    title: "区分当前观测和预计出球时刻的云台轴心"
+    instruction: >-
+      在 runAim 中将位姿延迟与出球延迟分开。用当前预测的轴心运动算视线角速度前馈，用出球时刻的轴心位置和速度算虚拟目标与射程。轴心速度包含底盘旋转和轴心偏置的影响。
+      关闭移动射击时，保留位姿延迟补偿，移除额外出球延迟和速度继承。检查原地旋转、平移和制动过零，飞行时间表需由本机实测校准。
+    rationale: >-
+      把底盘中心速度直接当作偏置轴心速度，或重复补偿同一延迟，都会改变移动时的预测目标。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["16093"]
+      seasons: ["2026-2027"]
+      profiles: []
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimSubsystem.java"
+        symbol: "runAim"
+        line: 217
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimSubsystem.java"
+        symbol: "pivotVelocity"
+        line: 349
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/TurretAimCalculator.java"
+        symbol: "solveMovingShot"
+        line: 95
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/TurretAimCalculator.java"
+        symbol: "lineOfSightRate"
+        line: 120
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/ChassisMotionPredictor.java"
+        symbol: "integrateAxis"
+        line: 109
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/ChassisMotionPredictor.java"
+        addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimSubsystem.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/TurretAimCalculator.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimConfig.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/TeleOpSolo*.java"
+        addedLinePatterns:
+          - '\b(?:predictor|releaseHorizon|pivotVelocity|solveMovingShot|lineOfSightRate|setShootOnTheMove|shootOnTheMove)\b'
+          - '\b(?:POSE_LATENCY|SHOOT_DELAY|VELOCITY_INHERITANCE|FLIGHT_DIST_IN|FLIGHT_TIME_SEC|LEAD_ITERATIONS|PIVOT_OFFSET_(?:FORWARD|LEFT)_IN)\b'
+
+  - id: team-16093.biobuzz-hive-vision-pose
+    topic: biobuzz-hive-vision-pose
+    title: "用拍摄时刻的云台角解算 HIVE 视觉位姿"
+    instruction: >-
+      沿用 LimelightLocalizer 的 MT1 路径时，拒绝混合 HIVE 的帧。地图含 CELL 倾角时也拒绝混合 CELL，先用 toLevelMap 去除地图假设的倾角，再用 solveFlat 检查实际倾角与机器人近水平假设。
+      用帧龄、采集和处理延迟估计拍摄时刻，在云台历史中插值。无可用解或历史不足时放弃该帧。转换到 Pedro 坐标后扣除云台旋转和轴心偏置，MT2 只作对照显示。
+    rationale: >-
+      移动的 HIVE 和装在转动云台上的相机都会改变观测。读取时刻的角度不能直接代替拍摄时刻的角度。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["16093"]
+      seasons: ["2026-2027"]
+      profiles: []
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightLocalizer.java"
+        symbol: "readFrame"
+        line: 220
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightLocalizer.java"
+        symbol: "update"
+        line: 141
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightLocalizer.java"
+        symbol: "turretAt"
+        line: 465
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightLocalizer.java"
+        symbol: "updateMt2"
+        line: 540
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/HiveMath.java"
+        symbol: "toLevelMap"
+        line: 124
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/HiveMath.java"
+        symbol: "solveFlat"
+        line: 25
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/HiveMath.java"
+        symbol: "turretBaseToRobot"
+        line: 101
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/HiveMath.java"
+        addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightLocalizer.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightConfig.java"
+        addedLinePatterns:
+          - '\b(?:readFrame|hiveOf|seenCell|cellOf|toLevelMap|solveFlat|ftcToPedro|turretBaseToRobot|turretAt|recordTurret|updateMt2|getBotpose(?:_MT2)?)\b'
+          - '\b(?:captureAgeMs|captureLatency|targetingLatency|MAP_CELL_UP_TILT_DEG|HIVE_PIVOT_HEIGHT_IN|MAX_SOLVE_TILT_DEG|LEVEL_TOLERANCE_DEG|FTC_TO_PEDRO_ROTATION_DEG|ONLY_OWN_HIVE)\b'
+
+  - id: team-16093.biobuzz-vision-correction
+    topic: biobuzz-vision-correction
+    title: "多帧确认后才允许视觉改写里程计"
+    instruction: >-
+      接入 LimelightLocalizer 时，核实 setAutoApply 是否允许将结果写回里程计。按帧时间戳去重，检查底盘与云台已减速且拍摄不早于进入低速状态，再核对多帧位置和航向偏差的一致性。
+      强制请求可跳过偏差阈值和冷却，仍须服从暂停、低速、多帧确认和写回开关。若自瞄依赖该位姿，写回后用 onPoseCorrected 回调重置预测状态，检查调用方是否实际启用暂停并传入回调。
+    rationale: >-
+      多次轮询可能读到同一帧。定位器提供的回调允许为空，代码里有重置方法并不能证明运行时真的调用它。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["16093"]
+      seasons: ["2026-2027"]
+      profiles: []
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightLocalizer.java"
+        symbol: "LimelightLocalizer"
+        line: 95
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightLocalizer.java"
+        symbol: "updateCorrection"
+        line: 328
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightLocalizer.java"
+        symbol: "computeSpread"
+        line: 421
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightLocalizer.java"
+        symbol: "updateSlowState"
+        line: 447
+      - type: git
+        repository: lucasnotfound59/FTC16093-BioBuzz
+        commit: "ecdce2eeb7671debcead4d54bb753ac1fe20176d"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimSubsystem.java"
+        symbol: "resetAfterPoseJump"
+        line: 131
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightLocalizer.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/vision/LimelightConfig.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystem/autoaim/AutoAimSubsystem.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/*.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/*.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/*.java"
+        addedLinePatterns:
+          - '\b(?:new\s+LimelightLocalizer|setAutoApply|setPaused|requestForcedCorrection|onPoseCorrected|resetAfterPoseJump|updateCorrection|updateSlowState|computeSpread)\b'
+          - '\b(?:forceRequested|slowSinceNanos|lastProcessedTimestamp|CONFIRM_FRAMES|COOLDOWN_MS|MAX_SPREAD_(?:IN|DEG)|autoApply|frameTimestamp|APPLY_IN_TELEOP|ALWAYS_CORRECT_HEADING|MAX_CHASSIS_SPEED_IN_S|MAX_(?:CHASSIS_TURN|TURRET_RATE)_DEG_S)\b'
