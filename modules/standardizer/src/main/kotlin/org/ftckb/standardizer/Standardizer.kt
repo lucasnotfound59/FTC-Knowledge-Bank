@@ -1,8 +1,6 @@
 package org.ftckb.standardizer
 
-import java.nio.file.FileSystems
 import java.io.ByteArrayOutputStream
-import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -27,6 +25,7 @@ import org.eclipse.jgit.treewalk.AbstractTreeIterator
 import org.eclipse.jgit.treewalk.CanonicalTreeParser
 import org.eclipse.jgit.treewalk.EmptyTreeIterator
 import org.eclipse.jgit.treewalk.FileTreeIterator
+import org.eclipse.jgit.util.QuotedString
 import org.ftckb.domain.KnowledgeRule
 import org.ftckb.domain.RuleCheck
 import org.ftckb.domain.RuleCheckKind
@@ -34,7 +33,13 @@ import org.ftckb.domain.RuleCheckKind
 /** The machine-enforceable standardizer: evaluates the checks attached to active
  * rules against added lines of a diff. Deterministic, no model involved. */
 object Standardizer {
-    data class DiffChange(val path:String,val addedLines:List<Pair<Int,String>>)
+    data class DiffChange(
+        val path:String,
+        val addedLines:List<Pair<Int,String>>,
+        // The sorted union is sufficient for individual lines, but only lines from
+        // the same index, working tree or patch section can form a multiline match.
+        internal val versions:List<List<Pair<Int,String>>> =listOf(addedLines)
+    )
 
     data class Violation(
         val ruleId:String,val check:String,val path:String?,val line:Int?,val pattern:String,val detail:String
@@ -45,19 +50,19 @@ object Standardizer {
     fun evaluate(rules:List<KnowledgeRule>,changes:List<DiffChange>):Outcome {
         val violations=mutableListOf<Violation>()
         val soft=mutableListOf<Pair<String,String>>()
-        val matchers={ glob:String ->
-            runCatching { FileSystems.getDefault().getPathMatcher("glob:$glob") }.getOrNull()
-        }
+        val paths=RulePaths()
         rules.forEach { rule ->
             if (rule.checks.isEmpty()) {
-                if (rule.reviewTriggers.isEmpty() || reviewTriggered(rule,changes,matchers)) {
+                if (rule.reviewTriggers.isEmpty() || reviewHits(rule,changes,paths).any()) {
                     soft+=rule.id to rule.instruction
                 }
             } else {
-                rule.checks.forEach { check -> evaluateCheck(rule.id,check,changes,matchers,violations) }
+                rule.checks.forEach { check -> evaluateCheck(rule.id,check,changes,paths,violations) }
             }
         }
-        return Outcome(violations,soft.distinctBy { it.first }.sortedBy { it.first })
+        // Two scopes of the same check may overlap. Retain the first note for the
+        // same rule, kind, pattern and source location, including in dev mode.
+        return Outcome(violations.distinctBy { it.copy(detail="") },soft.distinctBy { it.first }.sortedBy { it.first })
     }
 
     /** DEV work mode: hard findings never disappear. Each one becomes a deterministic soft
@@ -77,33 +82,71 @@ object Standardizer {
             }
     }
 
-    private fun reviewTriggered(
+    /** Trigger locations only. An unconditional review has no particular file or line. */
+    fun reviewLocations(rule:KnowledgeRule,changes:List<DiffChange>):List<Pair<String,Int?>> {
+        val earliest=sortedMapOf<String,Int?>()
+        for ((path,line) in reviewHits(rule,changes,RulePaths())) {
+            val previous=earliest[path]
+            if (previous==null || (line!=null && line<previous)) earliest[path]=line
+        }
+        return earliest.toList()
+    }
+
+    private fun reviewHits(
         rule:KnowledgeRule,
         changes:List<DiffChange>,
-        matchers:(String)->java.nio.file.PathMatcher?
-    ):Boolean=rule.reviewTriggers.any { trigger ->
-        val regexes=trigger.addedLinePatterns.mapNotNull { pattern ->
-            runCatching { Regex(pattern) }.getOrNull()
-        }
-        trigger.paths.any { glob ->
-            val matcher=matchers(glob)
-            matcher!=null && changes.any { change ->
-                matcher.matches(Path.of(change.path)) && when {
-                    trigger.addedLinePatterns.isEmpty() -> true
-                    regexes.isEmpty() -> false
-                    else -> change.addedLines.any { (_,text) -> regexes.any { it.containsMatchIn(text) } }
+        paths:RulePaths
+    ):Sequence<Pair<String,Int?>> =sequence {
+        for (trigger in rule.reviewTriggers) {
+            val regexes=trigger.addedLinePatterns.map(::Regex)
+            for (change in changes) {
+                if (trigger.paths.none { paths.matches(it,change.path) }) continue
+                if (regexes.isEmpty()) {
+                    yield(change.path to null)
+                } else {
+                    for ((number,text) in change.addedLines) {
+                        if (regexes.any { it.containsMatchIn(text) }) yield(change.path to number)
+                    }
                 }
             }
         }
     }
 
+    private val hunkHeader=Regex("^@@ -[0-9]+(?:,([0-9]+))? \\+([0-9]+)(?:,([0-9]+))? @@")
+
     /** Parses a unified diff/patch and returns the added lines per file. */
-    fun parsePatch(text:String):List<DiffChange> {
-        val bytes=text.toByteArray(Charsets.UTF_8)
-        val patch=Patch().apply { parse(ByteArrayInputStream(bytes)) }
+    fun parsePatch(text:String):List<DiffChange> =mergeChanges(patchSections(text).flatMap { section ->
+        val bytes=section.toByteArray(Charsets.UTF_8)
+        val patch=Patch().apply { parse(bytes,0,bytes.size) }
         require(patch.errors.isEmpty()) { "malformed patch: ${patch.errors.joinToString("; ")}" }
-        require(text.isBlank() || patch.files.isNotEmpty()) { "malformed patch: no file headers" }
-        return mergeChanges(patch.files.flatMap(::changesFromFileHeader))
+        require(section.isBlank() || patch.files.isNotEmpty()) { "malformed patch: no file headers" }
+        patch.files.flatMap(::changesFromFileHeader)
+    })
+
+    // Without Git's file separators, JGit can consume the next ---/+++ pair
+    // as hunk content. Split only after all declared lines on both sides.
+    private fun patchSections(text:String):List<String> {
+        if (!text.startsWith("--- ") || "\n--- " !in text || "\ndiff --git " in text) return listOf(text)
+        val starts=mutableListOf<Int>()
+        var oldLeft=0
+        var newLeft=0
+        var offset=0
+        for (line in text.splitToSequence('\n')) {
+            when {
+                oldLeft>0 || newLeft>0 -> if (!line.startsWith("\\")) {
+                    if (!line.startsWith("+")) oldLeft--
+                    if (!line.startsWith("-")) newLeft--
+                }
+                line.startsWith("--- ") -> starts+=offset
+                line.startsWith("@@") -> {
+                    val header=requireNotNull(hunkHeader.find(line)) { "malformed patch: invalid hunk header" }
+                    oldLeft=header.groups[1]?.value?.toInt() ?: 1
+                    newLeft=header.groups[3]?.value?.toInt() ?: 1
+                }
+            }
+            offset+=line.length+1
+        }
+        return (starts+text.length).zipWithNext { start,end -> text.substring(start,end) }
     }
 
     data class CapturedWorktree(
@@ -280,21 +323,69 @@ object Standardizer {
         }
     }
 
+    // JGit strips the first directory of both names, even in a traditional unified
+    // patch or git diff --no-prefix. Preserve those paths without changing the
+    // handling of a/b prefixes or Git's rename and copy metadata.
+    private fun patchPaths(header:FileHeader,metadata:List<String>):Pair<String,String> {
+        fun name(prefix:String)=metadata.firstOrNull { it.startsWith(prefix) }?.let {
+            QuotedString.GIT_PATH.dequote(it.removePrefix(prefix).substringBefore('\t'))
+        }
+        val oldName=name("--- ")
+        val newName=name("+++ ")
+        if (oldName!=null && newName!=null) {
+            if (oldName==newName) return oldName to newName
+            if ((oldName==DiffEntry.DEV_NULL || oldName.startsWith("a/")) &&
+                (newName==DiffEntry.DEV_NULL || newName.startsWith("b/"))) {
+                return oldName.removePrefix("a/") to newName.removePrefix("b/")
+            }
+            if (oldName==DiffEntry.DEV_NULL || newName==DiffEntry.DEV_NULL) return oldName to newName
+        }
+        if (header.changeType==DiffEntry.ChangeType.RENAME || header.changeType==DiffEntry.ChangeType.COPY) {
+            val operation=if (header.changeType==DiffEntry.ChangeType.RENAME) "rename" else "copy"
+            return (name("$operation from ") ?: header.oldPath) to (name("$operation to ") ?: header.newPath)
+        }
+        // Empty files, mode changes and binary diffs need not have ---/+++ headers.
+        val names=metadata.firstOrNull()?.takeIf { it.startsWith("diff --git ") }?.removePrefix("diff --git ")
+        if (names!=null && names.length%2==1) {
+            val mid=names.length/2
+            if (names[mid]==' ' && names.regionMatches(0,names,mid+1,mid)) {
+                val path=QuotedString.GIT_PATH.dequote(names.substring(0,mid))
+                return path to path
+            }
+        }
+        return header.oldPath to header.newPath
+    }
+
     private fun changesFromFileHeader(header:FileHeader):List<DiffChange> {
         val added=mutableListOf<Pair<Int,String>>()
         var newLine=0
         var inHunk=false
-        val hunkHeader=Regex("^@@ -[0-9]+(?:,[0-9]+)? \\+([0-9]+)(?:,[0-9]+)? @@")
-        header.scriptText.lineSequence().forEach { line ->
+        // parsePatch encoded this buffer as UTF-8. JGit's scriptText can interpret
+        // a hunkless rename header as Latin-1, corrupting an unquoted Unicode name.
+        val script=String(header.buffer,header.startOffset,header.endOffset-header.startOffset,Charsets.UTF_8)
+        val metadata=script.lineSequence().takeWhile { !it.startsWith("@@") && it!="GIT binary patch" }.toList()
+        // JGit labels a hunkless modification as binary even when a truncated
+        // text diff is all we received. Require evidence of an actual change.
+        require(metadata.none {
+            (it.startsWith("+") && !it.startsWith("+++ ")) || (it.startsWith("-") && !it.startsWith("--- ") && it!="-- ")
+        }) { "malformed patch: change outside a hunk" }
+        if (header.hunks.isEmpty()) {
+            val binary=header.patchType==FileHeader.PatchType.GIT_BINARY ||
+                metadata.any { it.startsWith("Binary files ") && it.endsWith("differ") }
+            require(binary || header.hasMetaDataChanges()) { "malformed patch: missing hunk" }
+        }
+        val (oldPath,newPath)=patchPaths(header,metadata)
+        script.lineSequence().forEach { line ->
             val match=hunkHeader.find(line)
             require(!line.startsWith("@@") || match!=null) { "malformed patch: invalid hunk header" }
             when {
                 match!=null -> {
-                    newLine=match.groupValues[1].toInt()
+                    newLine=match.groupValues[2].toInt()
                     inHunk=true
                 }
                 !inHunk -> Unit
                 line.startsWith("+") -> {
+                    require(newLine>0) { "malformed patch: invalid added line number" }
                     added+=newLine to line.substring(1)
                     newLine++
                 }
@@ -302,32 +393,34 @@ object Standardizer {
                 else -> newLine++
             }
         }
-        val paths=linkedSetOf<String>()
-        if (header.oldPath!=DiffEntry.DEV_NULL) paths+=header.oldPath
-        if (header.newPath!=DiffEntry.DEV_NULL) paths+=header.newPath
+        val paths=if (header.changeType==DiffEntry.ChangeType.COPY) setOf(newPath)
+            else linkedSetOf(oldPath,newPath)-DiffEntry.DEV_NULL
+        require(paths.isNotEmpty()) { "malformed patch: no changed path" }
         return paths.map { path ->
-            DiffChange(path,if (path==header.newPath) added else emptyList())
+            val relative=Path.of(path).normalize()
+            require(!relative.isAbsolute && relative.toString().isNotEmpty() && !relative.startsWith("..")) {
+                "malformed patch: expected a repository relative path"
+            }
+            DiffChange(relative.joinToString("/"),if (path==newPath) added else emptyList())
         }
     }
 
     private fun mergeChanges(changes:List<DiffChange>):List<DiffChange> =changes
         .groupBy { it.path }
         .map { (path,items) ->
-            DiffChange(path,items.flatMap { it.addedLines }.distinct().sortedWith(compareBy({ it.first },{ it.second })))
+            val versions=items.flatMap { it.versions }.distinct()
+            val union=versions.flatten().distinct().sortedWith(compareBy({ it.first },{ it.second }))
+            DiffChange(path,union,versions)
         }
         .sortedBy { it.path }
 
     private fun evaluateCheck(
         ruleId:String,check:RuleCheck,changes:List<DiffChange>,
-        matchers:(String)->java.nio.file.PathMatcher?,
+        paths:RulePaths,
         violations:MutableList<Violation>
     ) {
-        val appliesTo=check.appliesTo?.let(matchers)
-        fun pathMatches(path:String):Boolean {
-            val pathMatcher=matchers(check.pattern) ?: return false
-            return pathMatcher.matches(Path.of(path))
-        }
-        fun fileApplies(path:String):Boolean=appliesTo==null || appliesTo.matches(Path.of(path))
+        fun pathMatches(path:String):Boolean=paths.matches(check.pattern,path)
+        fun fileApplies(path:String):Boolean=check.appliesTo?.let { paths.matches(it,path) } ?: true
         when (check.kind) {
             RuleCheckKind.PATH_FORBIDDEN -> {
                 changes.filter { pathMatches(it.path) }.forEach { change ->
@@ -358,28 +451,33 @@ object Standardizer {
                 }
             }
             RuleCheckKind.REGEX_FORBIDDEN -> {
-                val regex=runCatching { Regex(check.pattern) }.getOrNull() ?: return
+                val regex=Regex(check.pattern,RegexOption.MULTILINE)
                 changes.filter { fileApplies(it.path) }.forEach { change ->
-                    val hit=regexHit(regex,change.addedLines) ?: return@forEach
-                    violations+=Violation(ruleId,"regex-forbidden",change.path,hit.first,check.pattern,check.note)
+                    val hit=regexHit(regex,change) ?: return@forEach
+                    violations+=Violation(ruleId,"regex-forbidden",change.path,hit,check.pattern,check.note)
                 }
             }
         }
     }
 
-    private fun regexHit(regex:Regex,lines:List<Pair<Int,String>>):Pair<Int,String>? {
-        lines.firstOrNull { (_,text) -> regex.containsMatchIn(text) }?.let { return it }
-        val blocks=mutableListOf<MutableList<Pair<Int,String>>>()
-        lines.forEach { line ->
-            val block=blocks.lastOrNull()
-            if (block==null || line.first!=block.last().first+1) blocks+=mutableListOf(line)
-            else block+=line
-        }
-        blocks.forEach { block ->
-            val text=block.joinToString("\n") { it.second }
-            val match=regex.find(text) ?: return@forEach
-            val lineIndex=text.substring(0,match.range.first).count { it=='\n' }
-            return block[lineIndex]
+    private fun regexHit(regex:Regex,change:DiffChange):Int? {
+        change.addedLines.firstOrNull { (_,text) -> regex.containsMatchIn(text) }?.let { return it.first }
+        return change.versions.mapNotNull { joinedHit(regex,it) }.minOrNull()
+    }
+
+    private fun joinedHit(regex:Regex,lines:List<Pair<Int,String>>):Int? {
+        var start=0
+        for (end in 1..lines.size) {
+            if (end<lines.size && lines[end].first==lines[end-1].first+1) continue
+            if (end>start+1) {
+                val text=lines.subList(start,end).joinToString("\n") { it.second }
+                val match=regex.find(text)
+                if (match!=null) {
+                    val offset=text.substring(0,match.range.first).count { it=='\n' }
+                    return lines[start+offset].first
+                }
+            }
+            start=end
         }
         return null
     }
