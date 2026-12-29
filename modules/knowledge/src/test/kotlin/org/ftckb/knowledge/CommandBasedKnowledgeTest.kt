@@ -50,7 +50,11 @@ class CommandBasedKnowledgeTest {
         }
         val result=RuleResolver.resolve(rules,RuleContext("20827","2026-2027",setOf("command-based")))
         assertTrue(result.conflicts.isEmpty())
-        assertEquals(ids,result.activeRules.filter { it.id in ids }.map { it.id }.toSet())
+        val runtime="shared.command-runtime-boundary"
+        val replacement="global.solverslib-production-runtime"
+        assertEquals(ids-runtime,result.activeRules.filter { it.id in ids }.map { it.id }.toSet())
+        assertTrue(result.activeRules.any { it.id==replacement })
+        assertEquals(listOf(replacement),result.overriddenRules.single { it.ruleId==runtime }.winnerIds)
     }
 
     @Test
@@ -85,7 +89,8 @@ class CommandBasedKnowledgeTest {
     fun `explicit test mode preserves exactly the existing architecture exemptions and conditional safety proposals`() {
         val rules=loaded().filter { it.id !in ids }+approved()
         val result=RuleResolver.resolve(rules,RuleContext("20827","2025-2026",setOf("ftclib-command"),WorkMode.TEST))
-        assertEquals(setOf("global.command-responsibilities","shared.ftclib-command-candidate"),
+        assertEquals(setOf("global.command-responsibilities","shared.ftclib-command-candidate",
+            "global.solverslib-production-runtime","global.solverslib-production-imports"),
             result.excludedRules.filter { WorkMode.TEST_EXCLUSION_REASON in it.reasons }.map { it.ruleId }.toSet())
         assertEquals(ids,result.activeRules.filter { it.id in ids }.map { it.id }.toSet())
         assertTrue(result.conflicts.isEmpty())

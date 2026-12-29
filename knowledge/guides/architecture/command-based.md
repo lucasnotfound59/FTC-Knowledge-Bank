@@ -1,27 +1,31 @@
-# Command-Based：FTCLib、类 FTCLib 与自有实现指南
+# Command-Based：SolversLib、FTCLib 与自有实现
 
-> 核验日期：2026-10-23。本文适用于已经选择命令架构的项目；接口示例用于映射现有代码，不是一套可直接复制的新运行库。四条 `shared.command-*` 专区规则已由本轮真实批准人 lucas／overall_software_lead 批准；当前项目的实际生效结论仍取自 resolve。
+> 更新日期：2026-10-29。command-based 正式代码使用 SolversLib，详见 [SolversLib 指南](../setup/solverslib.md)。本文保留 FTCLib 固定源码与自有实现作为职责教学、历史比较或显式测试任务参考，不能据此在 normal 下选择其他运行时；实际规则以 resolve 为准。
 
 ## 先选对 profile
 
-| 已决定采用的组织方式 | 显式选择 | 是否必须安装 FTCLib |
+| 已决定采用的组织方式 | 显式选择 | 正式代码运行时要求 |
 | --- | --- | --- |
-| 自有 Command／Subsystem／scheduler，包括类 FTCLib 的轻量实现 | `--profile command-based` | 否 |
-| 使用 FTCLib command 运行时及其 API | `--profile ftclib-command` | 是；内核自动包含 command-based |
+| Command／Subsystem 命令架构 | `--profile command-based` | 必须使用固定版本 SolversLib |
+| 已接入项目保留旧 profile 名称 | `--profile ftclib-command` | 包含 command-based；normal 同样要求 SolversLib，不自动改配置 |
 | 直接编写普通 OpMode | `--profile simple-opmode` | 否 |
 | 按既有 RookieBot 教程组织 | `--profile rookiebot` | 否；包含 simple-opmode |
 | 尚未采用命名架构约束 | `--generic-profile` | 不据此判断依赖 |
 
 profile 由使用者明确选择，不从依赖、类名或目录猜测。command-based 与 simple-opmode 两种架构不能混用；generic 表示显式选择通用规则。resolve/check 使用同一真实队号、赛季和 profile。
 
-调用前先按[新手入口](../../../docs/getting-started.md)确认已启动或复用实际知识库的 Dashboard，页面已连接，knowledge 路径和 audit 目录与本次 CLI 一致；发出启动命令不算连接成功。已接入项目优先使用项目运行时 Skill／工作回执给出的入口与固定知识库。以下裸 CLI 是平台 QA 示例，机器人项目替换为自身上下文和知识库路径：
+已接入的项目请按[新手入口](../../../docs/getting-started.md)运行 `doctor → work resolve → 修改 → work check`，使用项目固定的知识库。需要查看规则或审计时再打开 Dashboard。两队的实际代码差异见 [BIOBUZZ 赛季对照](biobuzz.md)。以下裸 CLI 示例使用 20827 的上下文，在其他项目中请替换队号、赛季、profile 和路径。
 
 ```bash
 apps/knowledge-cli/build/install/ftckb/bin/ftckb resolve knowledge --team 20827 --season 2026-2027 --profile command-based --json
-apps/knowledge-cli/build/install/ftckb/bin/ftckb check /absolute/path/to/robot --knowledge knowledge --team 20827 --season 2026-2027 --profile command-based --json
+apps/knowledge-cli/build/install/ftckb/bin/ftckb check "$ROBOT_REPO" --knowledge knowledge --team 20827 --season 2026-2027 --profile command-based --json
 ```
 
 以 `activeRules`、`excludedRules` 和 `conflicts` 为准；读到教程、candidate、同名 ID 或其他赛季批准不等于本次生效。旧 `shared.ftclib-command-candidate` 虽然名字有 candidate，实际已批准，但限定 2025-2026／ftclib-command。`test` 只在用户明确指定测试任务时使用，不强制测试 OpMode 改为某个基类；现有硬安全及布局约束继续适用。新指南只随未来明确选定的新知识库 commit 进入项目，旧 pin 不会自动升级。
+
+## 如何识别类 FTCLib 的项目
+
+看到 `CommandBase` 或 `SubsystemBase` 时，先查看完整 import 和构建依赖，再沿 OpMode 找到实际调度入口。相似的类名无法确定底层运行时。对照已有实现时，分别记录谁调用 `run()`、谁持有硬件、谁负责中断清理。正式命令架构按 [SolversLib 指南](../setup/solverslib.md) 和当前裁决执行。
 
 ## 把职责映射到已有接口
 
@@ -32,7 +36,7 @@ apps/knowledge-cli/build/install/ftckb/bin/ftckb check /absolute/path/to/robot -
 | scheduler | 资源互斥、周期执行、冲突政策、default 恢复、生命周期状态 | 依靠类名猜资源或保证硬件天然安全 |
 | OpMode／装配层 | 建立对象、绑定输入、选择调度时机、停止与诊断 | 同时运行两套拥有同一机构的 scheduler |
 
-这些职责不强制包名、singleton、DSL 或 `CommandOpMode` 基类。FTCLib 用户按固定版本 API 集成；自有实现复用队伍已有接口，不需要为“像 FTCLib”添加库依赖。现有更高优先级规则仍以 resolve 为准。
+这些职责本身不规定 DSL 或 OpMode 适配形式；新 global 政策要求正式运行时为 SolversLib。项目可以保留适配层，但不能以自有 scheduler 或 FTCLib 替代它。以下自有实现和 FTCLib 细节只用于比较或显式测试任务，不是正式架构选择建议。
 
 ## 一次完整周期怎么走
 
@@ -128,6 +132,6 @@ for (int i=0;i<rawOutputs.length;i++) {
 - [CommandScheduler.java](https://github.com/FTCLib/FTCLib/blob/98e921bf9eac506c2bbe80a0cddf51ae33f1cbb6/core/src/main/java/com/arcrobotics/ftclib/command/CommandScheduler.java)：`run`、`schedule`、`setDefaultCommand`、`initCommand`、`cancelAll`、`reset`，支持本文对固定实现的有限描述。
 - [CommandOpMode.java](https://github.com/FTCLib/FTCLib/blob/98e921bf9eac506c2bbe80a0cddf51ae33f1cbb6/core/src/main/java/com/arcrobotics/ftclib/command/CommandOpMode.java)：`runOpMode`，支持正常生命周期描述，不支持异常全量 cleanup 保证。
 
-本轮已批准的四条规则是 `shared.command-runtime-boundary`、`shared.command-scheduler-lifecycle`、`shared.command-default-resumption`、`shared.command-scheduler-reentrancy`；批准范围为所有队伍／所有赛季／command-based（包含 ftclib-command 继承），只有条件式 soft，没有新硬检查。每个项目仍须用真实上下文调用 resolve/check。触发限定 TeamCode Java 的相关新增行，部分 scheduler 命名路径按触及触发；无新增行的普通 Java 删除／纯重命名可能不触发，改名后的 scheduler 路径可能触发。关键词和路径有漏报、误报，soft 是复核请求，未命中也不能证明安全。
+四条既有规则是 `shared.command-runtime-boundary`、`shared.command-scheduler-lifecycle`、`shared.command-default-resumption`、`shared.command-scheduler-reentrancy`；均为所有队伍／所有赛季／command-based 的条件式 soft。normal 下 runtime-boundary 被新 global SolversLib 运行时政策覆盖，test 下可重新参与裁决。2026-10-29 另加六条 SolversLib 规则，包括正式代码的 hard 包引用/依赖检查。每个项目仍须用真实上下文调用 resolve/check；关键词和路径有漏报、误报，soft 是复核请求，未命中也不能证明安全。
 
 旧 approved 规则没有因本文改状态或扩展赛季；更强的自有运行时政策经本轮真实审批独立加入，不冒充 vendor 保证。FTCLib 安装步骤见[安装指南](../setup/ftclib.md)；当前 SDK 兼容性和项目维护状态需另行核验。
