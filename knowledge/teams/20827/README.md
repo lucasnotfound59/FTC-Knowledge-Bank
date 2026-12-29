@@ -1,46 +1,63 @@
-# 20827 BIOBUZZ 代码参考候选
+# 20827 BIOBUZZ 队内候选
 
-规则文件：[biobuzz-2026-2027.yaml](biobuzz-2026-2027.yaml)。本批共 13 条，全部为 `candidate`，没有 `approval`；`validate` 通过不代表已批准，也不会让它们进入 `resolve.activeRules`。本次不安装目标项目接入配置，不改变旧赛季或其他队伍规则。
+[17 条候选规则](biobuzz-2026-2027.yaml)取自 [FTC20827-BioBuzz 的固定提交 `0960355`][team]。本次保留 13 个原有 ID，补充 4 条带正反例的候选。证据记录完整提交、文件和行号，Java 证据还标注对应符号。它们只描述该提交里的实现和待审阅建议，不推广机器人的参数。
 
-## 固定来源与范围
+范围限定为 20827 队的 2026-2027 赛季，来源为 `team`，策略层级为 `local`。全部为 `candidate`，未经[本队软件负责人审批](../../../docs/handbook/approval.md)，不会进入 `activeRules` 或产生检查提醒。目录中的“不限”表示未限制架构，队号和赛季仍须匹配。
 
-- 来源仓库：[lucasnotfound59/FTC20827-BioBuzz](https://github.com/lucasnotfound59/FTC20827-BioBuzz)。
-- 参考提交：[`092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd`](https://github.com/lucasnotfound59/FTC20827-BioBuzz/commit/092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd)。本次核对本地 Git 对象；远端可访问性不由 validate 保证。
-- 每条证据记录完整 commit、文件以及 symbol 或 README 的具体章节行号；不引用未提交工作区。
-- `authority: team`、`policyLevel: local`、`teams: ["20827"]`、`seasons: ["2026-2027"]`。
-- 架构相关规则限定 `command-based`；坐标、点位读取、命名、排版、调参来源规则不限制 profile。空 profiles 表示无架构限制，不表示仅 generic。
-- 本批只提炼代码组织、接口与行为约定，不把电机功率、射速、坐标、PID 系数或场地尺寸推广到新机器人和新赛季。前期直接驱动与后期 Pedro 两方案都保留；默认旋转生成 BLUE，并允许单点独立精调；允许 `hMap`。
-- 每条只设置路径触发的 `reviewTriggers`，不添加硬检查。批准后，触发仅表示应复核，不能证明违规；candidate 阶段不产生本批规则的有效 soft 检查。
+## 先核对容易误读的行为
 
-## 待审阅条目
+- **驱动方式。** 两个比赛 TeleOp 与 AUTO 都经 [Constants.createDrivetrain()][factory] 创建 [VelocityMecanum][drive]，用编码器目标速度驱动。直接用功率的 `DriveCommand` 是另一条调试路径。空载轮速测试不能验证带载路径跟踪，也不能用它直接确定 `BaseAuto.PATH_SPEED_FRACTION`。
+- **射击与持球。** [TeleOp 循环][teleop] 同时检查 RT、飞轮速度和云台范围。RT 和 RB 同时按住且开门条件未满足时，门保持关闭，仍可执行 RB 持球分支。别从“关门”推断采集和预送都已停止。[AUTO][auto] 在首次就绪后才开始计算送料窗口，掉速或超界不会延长窗口。
+- **设备名。** 队内说明的硬件表与代码有出入。[Intake][intake] 查找的是成对的 `splitterLeft`、`splitterRight`，[Shooter][shooter] 查找的是 `shooterLeft`、`shooterRight` 和 `preShooter`。飞轮可用性仅检查前两个引用，实际配置和接线仍需另核对。
+- **云台诊断。** 比较选中 CELL、车体位姿、[手动角与自瞄微调][aim]、[限位后的指令角][turret]，再对照实测位置。目标换边、方位角跨过车尾和舵机死区是不同的检查项。单凭指令值或范围标志无法判断云台是否已到位，也无法确定实机异常原因。
+- **射速标定。** [标定表][speed] 在该提交中为空，旧场地中心数据不可直接用于 CELL 距离。复核换目标的时序时，注意 TeleOp 在本轮 `updateTurret()` 前选取射速，AUTO 则在 `super.run()` 后更新瞄准和转速目标。
+- **上游副本。** `pedro/procedures/` 中 ForesightTuner、MecanumTuner、OctoQuadTuner 和 Tests 的 Git 文件对象与 [Pedro Quickstart 的固定提交][quickstart] 逐一相同。本队的 `Constants`、`VelocityMecanum` 和 `DriveSpeed` 在该目录以外，须单独复核。
 
-| 规则 ID | 内容 | Profile |
+## 候选目录
+
+下表的 ID 均以 `team-20827.biobuzz-` 开头，最后四项是本次新增。
+
+| ID 后缀 | 复核重点 | Profile |
 | --- | --- | --- |
-| `team-20827.biobuzz-source-layout` | 按队内职责组织 TeamCode | command-based |
-| `team-20827.biobuzz-solverslib-hardware-ownership` | 使用现有 SolversLib 运行时并明确硬件归属 | command-based |
-| `team-20827.biobuzz-drivetrain-stages` | 按调试阶段选择直接驱动或 Pedro 底盘 | command-based |
-| `team-20827.biobuzz-follower-update-owner` | 每个 Follower 明确唯一周期更新者 | command-based |
-| `team-20827.biobuzz-field-points` | 统一场地单位，默认旋转生成蓝方并允许单点精调 | 不限 |
-| `team-20827.biobuzz-point-read-timing` | 明确点位调参的读取时机 | 不限 |
-| `team-20827.biobuzz-mechanism-tuning` | 机构共享参数归属 subsystem | command-based |
-| `team-20827.biobuzz-shoot-feed-gating` | 沿用就绪门控与停止清理的射击语义 | command-based |
-| `team-20827.biobuzz-autonomous-composition` | 使用 BaseAuto 的生命周期与命令组合 | command-based |
-| `team-20827.biobuzz-live-controls` | 集中控制映射并区分按住与按下沿 | command-based |
-| `team-20827.biobuzz-java-naming` | 使用完整语义 API 名称并允许 hMap | 不限 |
-| `team-20827.biobuzz-java-formatting` | 统一队内 Java 排版并排除官方副本 | 不限 |
-| `team-20827.biobuzz-vendor-tuning-provenance` | 保留 Pedro 调参副本来源，按流程更新配置 | 不限 |
+| `source-layout` | 比赛入口、机构、命令、诊断和工具的目录 | command-based |
+| `solverslib-hardware-ownership` | SolversLib 依赖、实际调度与硬件归属 | command-based |
+| `drivetrain-stages` | 直接驱动、Pedro 速度控制与空载测试的边界 | command-based |
+| `follower-update-owner` | INIT 和运行期间由谁更新 Follower | command-based |
+| `field-points` | 坐标和角度单位、蓝方旋转与 CELL 半区交换 | 不限 |
+| `point-read-timing` | INIT 读取、运行时延迟建路和 Panels 替换 | 不限 |
+| `mechanism-tuning` | 机构共享参数和独立可调字段 | command-based |
+| `shoot-feed-gating` | 飞轮及云台判断、预送、停车截止和中断 | command-based |
+| `autonomous-composition` | 路径拼接、等待超时与实际停车起点 | command-based |
+| `live-controls` | 两支手柄、长按和按下沿、AUTO 位姿交接 | command-based |
+| `java-naming` | 速度与功率名称、单位和 `hMap` | 不限 |
+| `java-formatting` | 队内 Java 风格与第三方副本边界 | 不限 |
+| `vendor-tuning-provenance` | Pedro 调参工具的来源和本机配置 | 不限 |
+| `cell-path-target` | B/X 的参考距离、选点滞回与 FOLLOW/HOLD 目标 | command-based |
+| `turret-angle-state` | 手动角、自瞄微调、限位和舵机命令 | command-based |
+| `shot-speed-calibration` | CELL 距离、分段插值与固定速度回退 | command-based |
+| `optional-hardware` | 设备缺失时的逐机构处理 | command-based |
 
-## 验收与后续审批
+## 如何复核
 
-在 FTCKB 根目录运行：
+在知识库根目录运行以下命令。最后一条可查看单条候选的证据、正反例和触发条件。
 
 ```bash
-apps/knowledge-cli/build/install/ftckb/bin/ftckb validate knowledge --json
-apps/knowledge-cli/build/install/ftckb/bin/ftckb resolve knowledge --team 20827 --season 2026-2027 --profile command-based --json
+ftckb=apps/knowledge-cli/build/install/ftckb/bin/ftckb
+"$ftckb" validate knowledge --json
+"$ftckb" resolve knowledge --team 20827 --season 2026-2027 --profile command-based --json
+"$ftckb" candidates knowledge --details --id team-20827.biobuzz-shoot-feed-gating --json
 ```
 
-本批加入后预期为 65 条（46 approved + 19 candidate），13 条新增候选均进入 excludedRules，不改变 activeRules。批准前由 20827 软件负责人逐项审阅内容、范围和代码证据；取得明确审批身份、角色与本批授权后，在原条目内修改 status 并添加 approval，保持 ID 不变。不要复制旧审批或为让规则立即生效而自行转正；参见[贡献流程](../../../docs/handbook/contributing.md)和[审批格式](../../../docs/handbook/approval.md)。
+上述裁决应在 `excludedRules` 中列出 17 条因 `status` 排除的本队候选。改用 generic 时，另有 12 条同时因 `profile` 排除。候选全部使用条件式 `reviewTriggers`，没有硬检查。获批后，涉及具体文件的触发器可以只看路径，共用入口中的多项复核则依赖同一文件的新增行。仅删除代码可能不会触发新增行检查。检查结果不代表部署、标定或实机验证。
 
-注意：FTCKB 只提供 `command-based` profile，没有 SolversLib 专用 profile；本批 instruction 明确限定本队现有 SolversLib 运行时，并要求复用目标项目实际选定版本。候选不能作为 FIRST 或厂商规则的替代。校验、编译与静态审阅不代表 Robot Controller、Driver Station 或真机验证。
-
-本批实际验收：全库 `validate` 返回 `ok: true`、`ruleCount: 65`、`violations: []`；45 处 Git 证据均已对照上述提交核对。对照新增前基线，20827/2026-2027 的 command-based、generic、simple-opmode，以及 16093/2026-2027 command-based、20827/2025-2026 command-based 的 activeRules 全部不变且无冲突；新增 13 条均因 candidate 状态排除，并按上下文附加 team/season/profile 排除原因。未修改任何审批，也未 commit/push FTCKB 变更。
+[team]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/tree/0960355129f6b69ead06b3bd1d54d16702d8f855
+[factory]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/blob/0960355129f6b69ead06b3bd1d54d16702d8f855/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java#L115-L117
+[drive]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/blob/0960355129f6b69ead06b3bd1d54d16702d8f855/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/VelocityMecanum.java#L47-L73
+[teleop]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/blob/0960355129f6b69ead06b3bd1d54d16702d8f855/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/BaseDriveTeleOp.java#L67-L124
+[auto]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/blob/0960355129f6b69ead06b3bd1d54d16702d8f855/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java#L409-L461
+[intake]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/blob/0960355129f6b69ead06b3bd1d54d16702d8f855/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Intake.java#L38-L49
+[shooter]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/blob/0960355129f6b69ead06b3bd1d54d16702d8f855/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Shooter.java#L62-L101
+[aim]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/blob/0960355129f6b69ead06b3bd1d54d16702d8f855/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java#L209-L254
+[turret]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/blob/0960355129f6b69ead06b3bd1d54d16702d8f855/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Turret.java#L149-L211
+[speed]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/blob/0960355129f6b69ead06b3bd1d54d16702d8f855/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/ShotSpeedCalibration.java#L14-L51
+[quickstart]: https://github.com/Pedro-Pathing/Quickstart/tree/9dc89787898fab6b5cd9095df38489a14bf51a95/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/procedures

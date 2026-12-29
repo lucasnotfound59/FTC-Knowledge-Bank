@@ -1,14 +1,15 @@
-# 20827 BIOBUZZ 本地候选；未经审批，不参与 active resolve。
-# 证据固定源码 commit；不复制硬件数值作为规范。
+# 20827 BIOBUZZ 队内候选。未经审批，不参与 active resolve。
+# 证据固定源码 commit。硬件数值不作为规范。
 schemaVersion: 4
 rules:
   - id: team-20827.biobuzz-source-layout
     topic: biobuzz-source-layout
     title: "按队内职责组织 TeamCode"
     instruction: >-
-      20827 的 BIOBUZZ 项目将比赛入口放入 teleops/、自动程序与共享点位放入 autos/、机构封装和 GamepadConfig 放入 subsystems/、独立命令放入 commands/、Pedro 配置与调参注册放入 pedro/。诊断 OpMode 放入 tests/，可复用工具放入 utils/；诊断入口可直接使用 LinearOpMode，不强制使用比赛命令架构。新增功能优先扩展现有基类与接口。
+      20827 的 BIOBUZZ 项目将比赛入口放入 teleops/、自动程序与共享点位放入 autos/、机构封装和 GamepadConfig 放入 subsystems/、独立命令放入 commands/、Pedro 配置与调参注册放入 pedro/。
+      诊断 OpMode 放入 tests/，可复用工具放入 utils/。诊断入口可直接使用 LinearOpMode，不强制使用比赛命令架构。新增功能优先扩展现有基类与接口。
     rationale: >-
-      目录体现当前队伍的职责划分；测试和工具布局继续遵守全局规则，避免新生另建平行入口和重复基类。
+      目录体现当前队伍的职责划分。测试和工具布局继续遵守全局规则，避免新生另建平行入口和重复基类。
     status: candidate
     authority: team
     policyLevel: local
@@ -19,30 +20,38 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md"
         line: 7
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/BaseDriveTeleOp.java"
         symbol: "BaseDriveTeleOp"
+        line: 17
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tests/ServoZeroTest.java"
         symbol: "ServoZeroTest"
+        line: 9
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/**/*.java"]
-        addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/*.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/**/*.java"
+        addedLinePatterns:
+          - '^\s*package\s+org\.firstinspires\.ftc\.teamcode\b'
 
   - id: team-20827.biobuzz-solverslib-hardware-ownership
     topic: biobuzz-solverslib-hardware-ownership
     title: "使用现有 SolversLib 运行时并明确硬件归属"
     instruction: >-
-      比赛命令架构复用项目已选定版本的 SolversLib CommandOpMode、CommandBase 和 SubsystemBase，保持现有包名 com.seattlesolvers.solverslib；不因 FTCLib 教程另建或混入第二套 scheduler。Shooter、Intake、Gate 等机构在各自 subsystem 构造时从 HardwareMap 获取并配置设备，连续控制放入 periodic()；OpMode 负责装配、输入和行为决策。PedroDriveTeleOp 直接持有原始 Follower 是本队现有的明确例外；不要强制另建 Hardwares 总容器。方向、模式和零功率行为按机构需要配置，不照抄其他机器人的参数。
+      复用 TeamCode/build.gradle 已选定的 SolversLib core 与 pedroPathing。
+      比赛入口使用 CommandOpMode，独立命令和机构分别复用 CommandBase 和 SubsystemBase。不要混用多个 scheduler 控制同一机构。
+      Shooter、Intake、Gate、Turret、Blocker 等各自配置设备，飞轮控制器由 Shooter.periodic() 更新。
+      OpMode 装配机构并协调输入和行为，PedroDriveTeleOp 直接持有一个 Follower。扩展时核对调度周期、设备归属和异常清理，勿套用上赛季统一 Hardwares 容器。
     rationale: >-
-      当前队伍使用 SolversLib，机构自主管理设备；需要传承实际运行时和所有权边界，而不是上一赛季的硬件容器实现。
+      本队项目选用 SolversLib，command-based 这一名称本身不指定依赖版本。应同时核对依赖与实际代码入口。
     status: candidate
     authority: team
     policyLevel: local
@@ -53,35 +62,64 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/build.gradle"
+        line: 47
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/build.gradle"
+        line: 53
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Shooter.java"
-        symbol: "Shooter"
+        symbol: "periodic"
+        line: 169
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
-        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Intake.java"
-        symbol: "Intake"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/commands/DriveCommand.java"
+        symbol: "DriveCommand"
+        line: 12
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/BaseDriveTeleOp.java"
         symbol: "initialize"
+        line: 29
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java"
         symbol: "initializeDrive"
+        line: 108
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+        symbol: "follow"
+        line: 322
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/commands/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/*.java"]
+      - paths:
+          - "TeamCode/build.gradle"
         addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{subsystems,commands,teleops,autos}/*.java"
+        addedLinePatterns:
+          - '\b(?:HardwareMap|hardwareMap|hMap|CommandOpMode|CommandBase|SubsystemBase|CommandScheduler|solverslib|ftclib)\b'
 
   - id: team-20827.biobuzz-drivetrain-stages
     topic: biobuzz-drivetrain-stages
-    title: "按调试阶段选择直接驱动或 Pedro 底盘"
+    title: "区分直接功率驱动、Pedro 路径速度与轮速控制"
     instruction: >-
-      Pedro 跟随器尚未调好时，保留并优先使用 Drive + DriveCommand 的直接驱动方案；机器人中心构造不需要 Localizer，场地中心控制可使用独立 Localizer，但仍需定位器标定与参考姿态。Pedro 调参并验证后，再使用一个 Follower 同时负责手动驾驶、路径和定位：自动程序使用 PathFollower，当前两个 TeleOp 入口使用 PedroDriveTeleOp。不要在同一 OpMode 同时构造 Drive/独立 Localizer 和 Follower/PathFollower，以免重复拥有硬件。现有两个 TeleOp 都属于 Pedro 阶段；前期直接驱动需另建明确入口，不能声称已有可选入口。
+      直接驱动用 Drive 和 DriveCommand 输出归一化功率。场地中心模式还需独立 Localizer 和参考位姿。
+      两个现有比赛 TeleOp 与 AUTO 均经 Constants.create() 使用 Pedro，不同时构造 Drive 或独立 Localizer。
+      检查 createDrivetrain() 实际返回的 VelocityMecanum。它把混合归一化后的轮指令换成编码器 ticks/s，在停止或不超过阈值时释放速度控制。
+      区分 BaseAuto.PATH_SPEED_FRACTION、VelocityMecanum.SPEED_FRACTION、电机转速和车轮转速。
+      SpeedFractionTest 的空载结果不能证明带载路径性能。
     rationale: >-
-      两套底盘实现对应不同调试阶段，不能误删前期方案，也不能让同一组电机和定位器被两套实现同时控制。
+      队内说明保留了直接驱动方案。当前 Pedro 路径与手动驾驶共用速度控制底盘，误把路径速度比例当成电机功率限制会误判输出。
     status: candidate
     authority: team
     policyLevel: local
@@ -92,35 +130,79 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
-        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/commands/DriveCommand.java"
-        symbol: "DriveCommand"
-      - type: git
-        repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
-        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/PathFollower.java"
-        symbol: "PathFollower"
-      - type: git
-        repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
-        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Localizer.java"
-        symbol: "Localizer"
-      - type: git
-        repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md"
-        line: 25
+        line: 31
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Drive.java"
+        symbol: "drive"
+        line: 59
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/commands/DriveCommand.java"
+        symbol: "execute"
+        line: 68
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java"
+        symbol: "createDrivetrain"
+        line: 115
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/VelocityMecanum.java"
+        symbol: "applyDrive"
+        line: 47
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/VelocityMecanum.java"
+        symbol: "releaseVelocity"
+        line: 107
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/DriveSpeed.java"
+        symbol: "wheelRpm"
+        line: 19
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+        symbol: "follow"
+        line: 322
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tests/SpeedFractionTest.java"
+        symbol: "showResults"
+        line: 70
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/commands/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/*.java"]
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/{Drive,PathFollower,Localizer}.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/commands/DriveCommand.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/{Constants,DriveSpeed,VelocityMecanum,OdoBackup}.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tests/SpeedFractionTest.java"
         addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{autos,teleops}/*.java"
+        addedLinePatterns:
+          - '\b(?:new\s+(?:Drive|DriveCommand|Localizer|PathFollower|Follower)|PATH_SPEED_FRACTION|SPEED_FRACTION|createDrivetrain|createLocalizer)\b'
 
   - id: team-20827.biobuzz-follower-update-owner
     topic: biobuzz-follower-update-owner
     title: "每个 Follower 明确唯一周期更新者"
     instruction: >-
-      自动程序由 PathFollower.periodic() 经 scheduler 更新 Follower；PedroDriveTeleOp 在 beforeDriveRun() 中显式更新原始 Follower，并在 INIT 只更新 localizer。保持同一实例每个运行循环只有一个更新者，不要同时添加手动 follower.update() 和 subsystem periodic 更新；扩展基类时保留原有更新顺序。
+      AUTO 通过 scheduler 调用 PathFollower.periodic() 更新跟随器。
+      BaseAuto.initialize_loop() 在尚未调度路线时也调用 super.run()，到 preRun() 才还原起始位姿并调度路线。
+      TeleOp 的 PedroDriveTeleOp 在 INIT 只更新 localizer，运行时在 beforeDriveRun() 内更新原始 Follower。
+      扩展基类时核对每轮调用顺序，同一实例只保留一个更新者。
     rationale: >-
-      自动与 TeleOp 的不同封装是已确认的生命周期选择，重复更新会改变控制循环的时序。
+      AUTO 与 TeleOp 更新 Follower 的入口不同，重复更新会改变控制循环的时序。
     status: candidate
     authority: team
     policyLevel: local
@@ -131,30 +213,54 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/PathFollower.java"
         symbol: "periodic"
+        line: 30
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+        symbol: "initialize_loop"
+        line: 131
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+        symbol: "preRun"
+        line: 144
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java"
         symbol: "beforeDriveRun"
+        line: 166
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java"
         symbol: "updateDriveInitialization"
+        line: 128
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/PathFollower.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/*.java"]
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/PathFollower.java"
         addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{teleops,autos,commands,subsystems}/*.java"
+        addedLinePatterns:
+          - '\b(?:Follower|PathFollower|updateDriveInitialization|beforeDriveRun|initialize_loop|(?:follower|localizer)\s*\.\s*update|super\s*\.\s*run)\b'
 
   - id: team-20827.biobuzz-field-points
     topic: biobuzz-field-points
     title: "统一场地单位，默认旋转生成蓝方并允许单点精调"
     instruction: >-
-      BIOBUZZ 场地坐标采用 Alliance 中记录的队内坐标系：距离 inches，Pose 航向 radians 且逆时针为正；Points.Point 的 headingDeg 与接受 headingDegrees 的辅助入口使用 degrees。优先编辑 Points.Red，用绕场地中心 180 度旋转派生 Points.Blue；若蓝方某一点需独立精调，可将该派生项改为存储蓝方场地坐标的 Point/PoseSource，其他点继续派生。redPose/bluePose 使用相应阵营的场地值；pose(x,y,headingDegrees) 仍可用于刻意按 BLUE 创作后依 alliance 转换的流程。一次坐标只转换一次；不得对已派生的 BLUE 值再次旋转，不把本赛季对称性或场地尺寸当成未来赛季事实。
+      遵循 Alliance 的队内坐标系。距离用英寸，Pose 航向用弧度且逆时针为正，Point.headingDeg 与 headingDegrees 参数用度。
+      Points.Blue 默认由 Points.Red 绕场地中心旋转 180 度得到。
+      旋转会交换观众侧和计分侧，BLUE 的 CELL_AUDIENCE 取自 RED 的 CELL_SCORING，BLUE 的 CELL_SCORING 取自 RED 的 CELL_AUDIENCE。
+      独立微调某个蓝方点时让其 PoseSource 直接给出蓝方场地值。redPose 和 bluePose 接收对应阵营的值。
+      只有按 BLUE 创作再转换的路线才用 pose(x,y,headingDegrees)，避免重复旋转。
     rationale: >-
-      默认共享红方点位减少双边漂移，同时保留实地差异所需的单点独立调整；两种创作入口必须明确单位和转换次数。
+      本队场地约定区分阵营与场地半区。调整一个点时要核对角度单位、点位来源及旋转次数，不能把本赛季对称关系沿用到其他场地。
     status: candidate
     authority: team
     policyLevel: local
@@ -165,40 +271,52 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/Points.java"
-        symbol: "Points"
+        symbol: "Blue"
+        line: 159
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
         symbol: "bluePose"
+        line: 281
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
         symbol: "pose"
+        line: 250
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/Alliance.java"
         symbol: "Alliance"
+        line: 15
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md"
-        line: 94
+        line: 110
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/Alliance.java"]
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/Points.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/Alliance.java"
         addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{autos,teleops}/*.java"
+        addedLinePatterns:
+          - '\b(?:Points|redPose|bluePose|fromBlue|new\s+Pose|headingDeg|headingDegrees)\b'
 
   - id: team-20827.biobuzz-point-read-timing
     topic: biobuzz-point-read-timing
     title: "明确点位调参的读取时机"
     instruction: >-
-      共享场地点位集中在 Points，自动程序在 INIT 的 buildRoutine() 中解析点位并创建路径，调参后重新 INIT；TeleOp 发起新的射击点路径时再读取目标。蓝方派生 source 通过 Supplier 读取当前红方 Point，避免过早捕获旧对象而忽略 Panels 替换。调参项注明单位、读取时机和重启后的保存方式；需要持久保留时将值写回源码。
+      共享场地点位集中在 Points。常规 AUTO 在 INIT 的 buildRoutine() 中读取点位和构造路径，改点后重新 INIT。
+      若使用 DeferredCommand，区分预先读取的目的地与实际执行时才取的起点。TeleOp 在每次 B/X 发起路径时读取参考点计算距离。
+      派生蓝方点通过 Supplier 读取当前红方对象，兼容 Panels 替换。记录可调项的单位和读取时机，需要持久化的值写回源码。
     rationale: >-
-      点位数值可变不意味着已经构建的路径会实时重建；明确读取时机才能让调参结果可预测。
+      点位数值可变不意味着已经构建的路径会实时重建。明确读取时机才能让调参结果可预测。
     status: candidate
     authority: team
     policyLevel: local
@@ -209,28 +327,44 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/Points.java"
         symbol: "blue"
+        line: 35
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
         symbol: "initialize"
+        line: 106
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BlueCooperationDownParkAuto.java"
+        symbol: "buildRoutine"
+        line: 38
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java"
-        symbol: "shootingTarget"
+        symbol: "shootingDistance"
+        line: 268
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/*.java"]
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/Points.java"
         addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{autos,teleops}/*.java"
+        addedLinePatterns:
+          - '\b(?:buildRoutine|DeferredCommand|shootingTarget|shootingDistance|redPose|bluePose|Points|PoseSource)\b'
 
   - id: team-20827.biobuzz-mechanism-tuning
     topic: biobuzz-mechanism-tuning
     title: "机构共享参数归属 subsystem"
     instruction: >-
-      采集、持球慢速和射击送料分别使用 Intake.INTAKE_POWER、Intake.INTAKE_SLOW_POWER、Intake.SHOOT_INTAKE_POWER；自动持球使用 intakeSlow()，不要在 BlueShoot1Auto 等单条路线中另建相同用途的功率参数。其他机构的共享调参也留在所属 subsystem；路线特有等待、射击时长、停车预留放在该路线类。Panels 可调项使用大写语义名称的 public static 字段，固定常量使用 final，并说明单位与范围。复用参数归属和接口，不把参考机器人的具体数值当作新机器人的已验证值。
+      区分 Intake 的 INTAKE_POWER、INTAKE_SLOW_POWER 与 SHOOT_INTAKE_POWER。分别调用采集、持球和射击送料接口，即使当前设置相同也保留各自用途。
+      自动持球用 intakeSlow()。Shooter.PRESHOOTER_POWER 仅在字段初始化时读取 Intake.SHOOT_INTAKE_POWER，后续 Panels 编辑不会自动同步两者。
+      机构共享调参保留在各自的 subsystem，特定路线的等待、射击时长和停车预留放在路线类。可调字段用语义明确的 public static 名称，并注明单位、范围与读取时机。固定常量用 final。
     rationale: >-
       同一机构行为使用一个参数来源，避免不同 OpMode 在维护或调参后出现非预期差异。
     status: candidate
@@ -243,35 +377,53 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Intake.java"
         symbol: "runIntakeSlow"
+        line: 73
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
         symbol: "intakeSlow"
+        line: 404
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BlueShoot1Auto.java"
         symbol: "buildRoutine"
+        line: 33
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Shooter.java"
-        symbol: "SHOOT_VELOCITY"
+        symbol: "PRESHOOTER_POWER"
+        line: 47
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md"
+        line: 40
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/*.java"]
-        addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{subsystems,autos,teleops}/*.java"
+        addedLinePatterns:
+          - '\b(?:public\s+static\s+(?:final\s+)?(?:double|long|int|boolean)|INTAKE_POWER|INTAKE_SLOW_POWER|SHOOT_INTAKE_POWER|PRESHOOTER_POWER|intakeSlow|runIntakeSlow|runIntakeForShooting)\b'
 
   - id: team-20827.biobuzz-shoot-feed-gating
     topic: biobuzz-shoot-feed-gating
-    title: "沿用就绪门控与停止清理的射击语义"
+    title: "开门送料前同时检查飞轮和云台范围"
     instruction: >-
-      扩展现有射击功能时，沿用 Shooter.canOpenGate() 作为开门和射击送料的统一就绪条件。TeleOp 的 RT 请求射击，仅就绪时开 Gate 并运行射击送料，未就绪则关门停送料；RB 仅预旋。自动 shoot(feedSeconds) 先等待就绪，再开始固定送料窗口，窗口内失速时暂停送料但不延长窗口；结束或中断停止 intake 和 shooter 并关闭 gate。自动的就绪等待由停车预留/end guard 提供外层截止，不额外偷偷加入强制送料超时。此规则只描述本机参考行为，不能据此声称就绪阈值已真机验证。
+      TeleOp 请求射击时，同时检查 RT、Shooter.canOpenGate() 和 !turret.isTargetOutOfRange()。
+      只有通过才开门并让 Intake 与 preShooter 射击送料。关门时还要区分反吐、RB 预旋持球、采集和停止，特别核对 RT 与 RB 同时按下的分支。
+      AUTO 的 shoot(feedSeconds) 等待 canFeed()，首次就绪后进入固定窗口。窗口内每轮复查，失去就绪就关门停送料，不延长窗口。
+      停车预留和结束保护可中断等待或送料，结束及中断时关门并停止 Intake、预送和飞轮。
     rationale: >-
-      自动与遥控的同一动作应有一致的机构决策语义，避免新功能绕过现有门控。
+      速度达到开门阈值只满足一项条件。云台范围标志也无法证明舵机已对准。检查 AUTO 调度和 TeleOp 各自读取的状态及更新先后。
+    positiveExample: >-
+      复核 RT 持续、飞轮掉速、目标越界和中断四种转换，分别确认 Gate、Intake 与 preShooter 的命令。
+    negativeExample: >-
+      仅凭 canOpenGate() 开门，或等待超时后无条件送料。
     status: candidate
     authority: team
     policyLevel: local
@@ -282,30 +434,53 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/BaseDriveTeleOp.java"
         symbol: "run"
+        line: 67
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+        symbol: "canFeed"
+        line: 409
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
         symbol: "shoot"
+        line: 424
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Shooter.java"
         symbol: "canOpenGate"
+        line: 287
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Turret.java"
+        symbol: "isTargetOutOfRange"
+        line: 177
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Shooter.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Intake.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Gate.java"]
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Gate.java"
         addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{autos,teleops,subsystems,commands}/*.java"
+        addedLinePatterns:
+          - '\b(?:canOpenGate|canFeed|isTargetOutOfRange|targetOutOfRange|fireHeld|gateOpen|gate|runIntakeForShooting|runPreshooter|stopPreshooter|shoot|feedSeconds|OPEN_GATE_TOLERANCE)\b'
 
   - id: team-20827.biobuzz-autonomous-composition
     topic: biobuzz-autonomous-composition
     title: "使用 BaseAuto 的生命周期与命令组合"
     instruction: >-
-      新增比赛自动程序继承 BaseAuto，构造时声明 Alliance，实现 startPose() 和 buildRoutine()；先取得语义化 Pose，再建立命名 Path，最后组合 Command。优先使用 line/curve/follow、spinUp/shoot、intakeOn/intakeSlow/intakeOff、settleAt 等已有辅助接口；复杂航向可直接使用 Paths/Interpolator。保留 INIT 装配、START 调度、end guard 和 STOP 清理边界；评分循环可用 untilSecondsLeft 为最终停车预留时间。逐个核对命令 requirements、结束/中断与机构停止，不将继承基类或编译成功当作异常路径或真机安全保证。自动命名采用当前 <Red|Blue><Routine>Auto 形式，不照搬旧赛季路径名称。
+      比赛自动程序继承 BaseAuto，构造时声明 Alliance，实现 startPose() 和 buildRoutine()，按 Pose、Path、Command 的顺序组织。
+      复用 line、curve、follow、settleAt 和机构命令，复杂航向可用 Interpolator。settleAt() 也可能超时结束。
+      用 untilSecondsLeft 预留停车时，检查评分循环被提前中断后的位置与后续路径起点是否一致，可按实际位姿延迟建路并声明 follower 占用。
+      保留 START 调度、结束保护和 STOP 清理，逐项复核预旋、采集、分球器的中断行为。沿用 <Red|Blue><Routine>Auto 命名。
     rationale: >-
-      沿用共同生命周期和行为词汇能降低路线扩展的理解成本；复杂路径仍需表达真实航向需求。
+      沿用共同生命周期和行为词汇能降低路线扩展的理解成本。复杂路径仍需表达真实航向需求。
     status: candidate
     authority: team
     policyLevel: local
@@ -316,30 +491,53 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
-        symbol: "BaseAuto"
+        symbol: "settleAt"
+        line: 343
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+        symbol: "untilSecondsLeft"
+        line: 376
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BlueFullAuto.java"
         symbol: "buildRoutine"
+        line: 57
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/RedLeastAuto.java"
         symbol: "buildRoutine"
+        line: 50
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BlueCooperationDownParkAuto.java"
+        symbol: "buildRoutine"
+        line: 38
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/*.java"]
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/*Auto.java"
         addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/*.java"
+        addedLinePatterns:
+          - '\b(?:BaseAuto|buildRoutine|untilSecondsLeft)\b'
 
   - id: team-20827.biobuzz-live-controls
     topic: biobuzz-live-controls
     title: "集中控制映射并区分按住与按下沿"
     instruction: >-
-      比赛手柄映射集中在 GamepadConfig，调用时读取当前 gamepad 状态。连续驾驶 command 使用 DoubleSupplier 等实时输入，不能在构造时冻结摇杆数值；toggle 和启动路径在调用层检测按下沿，初始化时处理遗留按键。Pedro 手动输入为前进、左移、逆时针正方向，直接 Drive 使用右移和顺时针正方向；在适配边界明确转换。Field-Centric 的 AUTO handoff 驾驶员参考方向、独立启动参考方向与 robot-centric 切换沿用现有基类约定，不能把两套正负号直接混用。
+      通过 GamepadConfig 读取实时输入。DriveCommand 在 execute() 中读取 DoubleSupplier。驾驶、采集和射击按持续状态处理，切换和发起路径检测按下沿。
+      独立 INIT 的 X/B 选择阵营，保留按键状态，避免 START 误发路径。按 USE_AUTO_HANDOFF 与 AutoHandoff.latest() 判断是否继承 AUTO 位姿和阵营。
+      两种启动方式的 Field-Centric 前向都按阵营和 DRIVER_FORWARD_OFFSET_DEG 计算。只有 FieldCentricDrive 响应手柄 2 十字键上键切换驾驶参考系并接管路径。
+      留意启动时已按住该键的情况。Pedro 手动输入向左、逆时针为正，直接 Drive 向右、顺时针为正，在适配边界转换。
     rationale: >-
-      集中映射和明确坐标适配既让操控保持一致，也避免切换底盘阶段后方向反转。
+      职责与时机比按钮名更重要。检查长按跨过 INIT、双手柄同时操作和路径切换，避免把启动选择、驾驶输入与机构切换混用。
     status: candidate
     authority: team
     policyLevel: local
@@ -350,35 +548,62 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/GamepadConfig.java"
         symbol: "GamepadConfig"
+        line: 11
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/commands/DriveCommand.java"
         symbol: "execute"
+        line: 68
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java"
-        symbol: "beforeDriveRun"
+        symbol: "updateDriveInitialization"
+        line: 128
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java"
+        symbol: "driverForwardHeadingDeg"
+        line: 94
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/FieldCentricDrive.java"
-        symbol: "driveManually"
+        symbol: "updateDriveMode"
+        line: 21
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/AutoHandoff.java"
+        symbol: "latest"
+        line: 34
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/commands/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/GamepadConfig.java"]
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/GamepadConfig.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/commands/DriveCommand.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/AutoHandoff.java"
         addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/*.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+        addedLinePatterns:
+          - '\b(?:controls|GamepadConfig|gamepad[12]|AutoHandoff|driveManually|driverForwardHeadingDeg|updateDriveMode|DRIVER_FORWARD_OFFSET_DEG)\b'
 
   - id: team-20827.biobuzz-java-naming
     topic: biobuzz-java-naming
     title: "使用完整语义 API 名称并允许 hMap"
     instruction: >-
-      队内 Java 类使用 PascalCase，方法和普通字段使用 lowerCamelCase，硬件配置名表达机构语义。新建或修改队内功率和速度 API 使用完整 Power、Velocity，例如 getPower/getLeftPower/getCommandedVelocity；射速配置使用 SHOOT_VELOCITY，并注明 ticks/s。HardwareMap 参数 hMap 和 hardwareMap 均可，不为统一展开 hMap 而重命名。新的阵营参数优先使用 Alliance。厂商 API 和原样引入的第三方源码保持其原有命名。
+      队内 Java 类使用 PascalCase，方法和普通字段使用 lowerCamelCase，硬件配置名表达机构语义。
+      新建或修改队内功率和速度 API 使用完整 Power、Velocity，例如 getPower/getLeftPower/getCommandedVelocity。
+      射速配置使用 SHOOT_VELOCITY，并注明 ticks/s。HardwareMap 参数 hMap 和 hardwareMap 均可，不为统一展开 hMap 而重命名。
+      新的阵营参数优先使用 Alliance。厂商 API 和原样引入的第三方源码保持其原有命名。
     rationale: >-
-      完整的机构 API 词汇有利于新生阅读；hMap 在参数类型与上下文中已足够清晰，不需机械禁止所有缩写。
+      完整的机构 API 词汇有利于新生阅读。hMap 在参数类型与上下文中已足够清晰，不需机械禁止所有缩写。
     status: candidate
     authority: team
     policyLevel: local
@@ -389,30 +614,37 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Intake.java"
         symbol: "getPower"
+        line: 125
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Shooter.java"
         symbol: "getCommandedVelocity"
+        line: 282
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md"
-        line: 31
+        line: 38
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/**/*.java"]
-        addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/*.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/*/*.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{autos,commands,subsystems,teleops,tests,utils}/**/*.java"
+        addedLinePatterns:
+          - '\b(?:class|interface|enum|record|public|protected|private|HardwareMap|hMap|hardwareMap)\b'
 
   - id: team-20827.biobuzz-java-formatting
     topic: biobuzz-java-formatting
     title: "统一队内 Java 排版并排除官方副本"
     instruction: >-
-      队内 Java 使用四空格缩进、运算符两侧空格、左大括号同行；每个条件分支使用大括号，getter 与其他方法使用多行方法体，每个字段单独声明。imports 按现有第三方、队内/注解、java 分组。tests/ 诊断代码与比赛代码采用相同排版。pedro/procedures/ 的官方原样副本不应用队内格式改写；本规则是风格审阅约定，不声称正则或当前机器检查已完整验证格式。
+      队内 Java 使用四空格缩进、运算符两侧空格、左大括号同行。每个条件分支使用大括号，getter 与其他方法使用多行方法体，每个字段单独声明。tests/ 诊断代码与比赛代码采用相同排版。
+      保留 pedro/procedures/ 上游副本的原始格式。
     rationale: >-
-      统一的可读性约定便于新生对照范例；保留 vendor 文件原貌使后续比对升级可追溯。
+      这是队内说明列出的风格目标，现有源码也可能偏离。风格检查应与上游副本溯源分开。
     status: candidate
     authority: team
     policyLevel: local
@@ -423,30 +655,38 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tests/OctoQuadTest.java"
         symbol: "OctoQuadTest"
+        line: 9
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Intake.java"
         symbol: "Intake"
+        line: 21
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md"
-        line: 31
+        line: 37
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/**/*.java"]
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/*.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/*/*.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{autos,commands,subsystems,teleops,tests,utils}/**/*.java"
         addedLinePatterns: []
 
   - id: team-20827.biobuzz-vendor-tuning-provenance
     topic: biobuzz-vendor-tuning-provenance
     title: "保留 Pedro 调参副本来源，按流程更新配置"
     instruction: >-
-      pedro/procedures/ 视为 Tuning 文档所记录固定 Quickstart commit 的官方原样副本，通过重新复制上游更新，不混入队内功能和命名排版修改。Tuning 负责注册所需 procedure，Constants 负责本机配置与工厂；电机名称和方向继续引用 Drive 的共享定义。按 Mecanum、OctoQuad、Odometry Test、Foresight、Hold/Line/Curve 的顺序调试，将输出写入对应配置并验证。已有数值、构建成功或原样副本标记不能证明该机器人已完成标定；不要直接继承参考机器人的调参结果。
+      pedro/procedures/ 中的四个文件保留 Tuning 记录的 Pedro Quickstart 来源。升级时对照固定提交重新复制，勿混入队内格式和功能修改。
+      Tuning 注册 procedure，Constants 提供本机配置和工厂，电机名称和方向引用 Drive 的共享定义。队内 VelocityMecanum 单独维护。
+      按本队记录区分 Mecanum、OctoQuad、Odometry Test、Foresight 和 Hold/Line/Curve 的验证结果。
+      已有数值、空载测试、构建成功或文件一致都不能证明当前机器人完成了标定。
     rationale: >-
-      官方来源与本机配置分离，既保留工具升级的证据，也避免把模板数值和本机实测混为一谈。
+      Tuning 中记录了上游固定提交。保留副本便于升级时核对差异，区分模板数值与本机实测值。
     status: candidate
     authority: team
     policyLevel: local
@@ -457,20 +697,293 @@ rules:
     evidence:
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Tuning.java"
         symbol: "Tuning"
+        line: 35
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java"
-        symbol: "Constants"
+        symbol: "drivetrainConfig"
+        line: 37
       - type: git
         repository: lucasnotfound59/FTC20827-BioBuzz
-        commit: "092afccf13bbe97c13b6f0d90ab59e6a27f8fbfd"
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java"
+        symbol: "createDrivetrain"
+        line: 115
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
         file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md"
-        line: 104
+        line: 116
     reviewTriggers:
-      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/**/*.java", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Drive.java"]
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/{Tuning,Constants}.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/procedures/*.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/procedures/**/*.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Drive.java"
         addedLinePatterns: []
 
+  - id: team-20827.biobuzz-cell-path-target
+    topic: biobuzz-cell-path-target
+    title: "按 CELL 选择参考距离并保持路径目标"
+    instruction: >-
+      AUTO 与 TeleOp 各自保留 Points.CellSelector。首次按场地 y 选择本方 CELL，越过中线且超出 CELL_SWITCH_MARGIN_IN 才切换。
+      TeleOp 的 B/X 读取 SHOOT_1 或 SHOOT_2 到配对 CELL 的距离，以当前选中 CELL 为圆心，沿指向机器人的射线求目标，保留当前航向。
+      核对零距离、目标越界、已到参考距离、摇杆接管与位姿重置分支。成功发起路径后用 pathCell 固定瞄准目标，离开 FOLLOW 和 HOLD 再回到实时选择。
+    rationale: >-
+      参考点决定距离，路径实际终点随机器人位置变化。场地边界判断只覆盖候选点的位置，不覆盖整车外廓或路径避障。
+    positiveExample: >-
+      分别检查穿越中线、进入 HOLD、驾驶员接管时的目标 CELL、位姿和路径模式。
+    negativeExample: >-
+      每轮重建选择器，或直接把 SHOOT_1 的场地坐标当作 B 键的固定终点。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["20827"]
+      seasons: ["2026-2027"]
+      profiles: [command-based]
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/Points.java"
+        symbol: "CellSelector"
+        line: 61
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java"
+        symbol: "shootingDistance"
+        line: 268
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java"
+        symbol: "followToShootingDistance"
+        line: 278
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java"
+        symbol: "updateTurret"
+        line: 209
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+        symbol: "run"
+        line: 154
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/Points.java"
+        addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{autos,teleops}/*.java"
+        addedLinePatterns:
+          - '\b(?:CellSelector|aimSelector|pathCell|aimTarget|cellTarget|shootingDistance|shootingTarget|followToShootingDistance|CELL_SWITCH_MARGIN_IN)\b'
+
+  - id: team-20827.biobuzz-turret-angle-state
+    topic: biobuzz-turret-angle-state
+    title: "分开保存手动角、自瞄微调和舵机指令"
+    instruction: >-
+      TeleOp 切入手动时从云台最近一次有限指令角起步，无指令时从车头开始。手动角与自瞄微调分别保存，切回自瞄时保留微调。核对角度归一化、机械限位、超界标志的进出门槛、车尾附近保持同侧和舵机位置死区。
+      INIT、AUTO 结束保护和 STOP 分别检查 release()。区分目标方位、限位后的指令角、舵机位置命令与实际测量值。无效位姿可能沿用旧指令，不能把范围标志为假当作已瞄准。
+    rationale: >-
+      自瞄微调是相对角，手动角是相对车头的目标值。记录选择的 CELL、车体位姿和控制模式可帮助区分换目标、角度绕回及输出限位，单凭源代码无法判断实机异常原因。
+    positiveExample: >-
+      手动调整后切回自瞄，对照切换前的微调值，再分别查看 Aim bearing 与 Turret angle command。
+    negativeExample: >-
+      把手动角累加至自瞄微调，或把上一次位置命令当作舵机反馈。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["20827"]
+      seasons: ["2026-2027"]
+      profiles: [command-based]
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java"
+        symbol: "updateTurret"
+        line: 209
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Turret.java"
+        symbol: "aimAt"
+        line: 130
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Turret.java"
+        symbol: "setAngleDegrees"
+        line: 149
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Turret.java"
+        symbol: "limitOffset"
+        line: 197
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+        symbol: "stopAll"
+        line: 209
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/BaseDriveTeleOp.java"
+        symbol: "end"
+        line: 168
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Turret.java"
+        addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{teleops,autos,subsystems}/*.java"
+        addedLinePatterns:
+          - '\b(?:[Tt]urret|updateTurret|turretManual(?:Degrees)?|turretTrimDegrees|TURRET_TRIM_\w+|isTurret\w+Held|aimAt)\b'
+
+  - id: team-20827.biobuzz-shot-speed-calibration
+    topic: biobuzz-shot-speed-calibration
+    title: "使用到目标 CELL 的实测距离标定射速"
+    instruction: >-
+      TeleOp 与 AUTO 共用 ShotSpeedCalibration，输入到目标 CELL 的距离（英寸），输出为飞轮编码器 ticks/s。
+      用本机实测的正有限值录入至少两组不同距离，分段线性插值，范围外取最近端点。关闭标定、表无效、点数不足或距离非有限时回退到 Shooter.SHOOT_VELOCITY。
+      TeleOp 的 TELEOP_ALWAYS_ON 单独走固定速度分支。核对目标选择、射速计算和开门条件的周期顺序，记录实际速度指令，不能仅凭状态文字推断已启用标定。
+    rationale: >-
+      固定提交的 POINTS 为空。旧的场地中心距离不能作为 CELL 距离使用。TeleOp 先选速度再更新本轮瞄准目标，切换目标时应检查使用了哪一轮的数据。
+    positiveExample: >-
+      分别验证空表、重复距离、区间内插值、低于首点与高于末点，以及 TeleOp 固定速度模式。
+    negativeExample: >-
+      复用旧场地中心标定表，或根据 Panels 中存在 POINTS 字段就宣称已实测。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["20827"]
+      seasons: ["2026-2027"]
+      profiles: [command-based]
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/ShotSpeedCalibration.java"
+        symbol: "POINTS"
+        line: 22
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/ShotSpeedCalibration.java"
+        symbol: "parsePoints"
+        line: 75
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/ShotSpeedCalibration.java"
+        symbol: "targetVelocity"
+        line: 35
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/BaseDriveTeleOp.java"
+        symbol: "run"
+        line: 67
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/PedroDriveTeleOp.java"
+        symbol: "getCellDistanceIn"
+        line: 256
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+        symbol: "currentAimDistanceIn"
+        line: 387
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/ShotSpeedCalibration.java"
+        addedLinePatterns: []
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/{subsystems,autos,teleops}/*.java"
+        addedLinePatterns:
+          - '\b(?:ShotSpeedCalibration|SHOOT_VELOCITY|TELEOP_ALWAYS_ON|getCellDistanceIn|currentAimDistanceIn|distanceToCell|runAtFixedShootVelocity)\b'
+
+  - id: team-20827.biobuzz-optional-hardware
+    topic: biobuzz-optional-hardware
+    title: "按机构区分必需设备和缺件时的降级行为"
+    instruction: >-
+      以实际 HardwareMap 调用核对设备名和必需性。Shooter.isAvailable() 要求两个飞轮电机均存在，缺任一台时 AUTO 的 shoot() 应警告并跳过射击步骤，避免一直等待就绪。
+      preShooter 单独判断，不能从飞轮可用推断预送可用。Intake 电机与分球器独立，splitterLeft 和 splitterRight 均存在才发分球指令，TeleOp 只在命令成功时翻转状态。
+      保留 Gate 和 Turret 等必需配置的错误，不能把所有缺件或运行时故障统一忽略。
+    rationale: >-
+      缺件调试时不同机构的可用性彼此独立。设备查找成功只能说明配置层的结果，不能证明设备实际接线、运动或运行时健康。
+    positiveExample: >-
+      将飞轮电机缺一台、只有预送电机缺失和分球器缺一侧视为三个不同的复核场景。
+    negativeExample: >-
+      把 isAvailable() 解释为整套射击机构已就绪，或者在缺少飞轮电机时让 AUTO 一直等待。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["20827"]
+      seasons: ["2026-2027"]
+      profiles: [command-based]
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Shooter.java"
+        symbol: "isAvailable"
+        line: 99
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Shooter.java"
+        symbol: "runPreshooter"
+        line: 113
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+        symbol: "shoot"
+        line: 424
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Intake.java"
+        symbol: "hasSplitter"
+        line: 116
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/BaseDriveTeleOp.java"
+        symbol: "run"
+        line: 67
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Gate.java"
+        symbol: "Gate"
+        line: 21
+      - type: git
+        repository: lucasnotfound59/FTC20827-BioBuzz
+        commit: "0960355129f6b69ead06b3bd1d54d16702d8f855"
+        file: "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Turret.java"
+        symbol: "Turret"
+        line: 94
+    reviewTriggers:
+      - paths:
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/{Shooter,Intake,Gate,Turret,Blocker}.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/BaseAuto.java"
+          - "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/BaseDriveTeleOp.java"
+        addedLinePatterns:
+          - '\b(?:tryGet|hardwareMap|hMap|isAvailable|hasSplitter|splitterDeployed|preShooter|shooterLeft|shooterRight|splitterLeft|splitterRight)\b'
