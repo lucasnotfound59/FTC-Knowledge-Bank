@@ -152,13 +152,26 @@ class KnowledgeRetrieverTest {
     @Test
     fun `real command framework guide is discoverable for representative architecture queries`() {
         val root=Path.of("..","..","knowledge")
-        val retriever=KnowledgeRetriever(root,"20287","2026-2027",ruleProfiles=setOf("command-based"))
-        listOf("Command-Based","FTCLib","类 FTCLib","自有实现").forEach { query ->
+        val retriever=KnowledgeRetriever(root,"20827","2026-2027",ruleProfiles=setOf("command-based"))
+        listOf("Command-Based","FTCLib","类 FTCLib","自有实现","SolversLib").forEach { query ->
             val guides=retriever.retrieveGuides(RetrievalIntent(emptySet(),emptySet(),emptySet(),emptySet(),setOf(query)))
             assertTrue(guides.size<=2,"existing section budget: $query")
             assertTrue(guides.any { it.path=="guides/architecture/command-based.md" },
                 "query=$query returned="+guides.joinToString { "${it.path}:${it.heading}" })
         }
+    }
+
+    @Test
+    fun `a guide with multiple matching headings cannot crowd out another equally relevant guide`() {
+        writeKnowledge()
+        val root=tempDir.resolve("knowledge")
+        for (name in listOf("z","b","a")) {
+            root.resolve("guides/$name.md").writeText("# Choose a scheduler\nfirst\n## More scheduler notes\nsecond\n")
+        }
+        val result=KnowledgeRetriever(root,null,null,ruleProfiles=emptySet()).retrieveGuides(
+            RetrievalIntent(emptySet(),emptySet(),emptySet(),emptySet(),setOf("scheduler")))
+        assertEquals(listOf("guides/a.md","guides/b.md"),result.map { it.path })
+        assertTrue(result.all { it.heading=="Choose a scheduler" })
     }
 
     private fun writeKnowledge() {

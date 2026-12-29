@@ -1,10 +1,33 @@
 package org.ftckb.knowledge
 
 import java.nio.file.Files
+import java.nio.file.Path
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class FileKnowledgeRepositoryTest {
+    @Test
+    fun `a directory alias loads the complete library instead of an empty rule set`(@TempDir temp:Path) {
+        val root=Files.createDirectory(temp.resolve("knowledge"))
+        Files.writeString(Files.createDirectory(root.resolve("rules")).resolve("entry.yml"),candidateRule("shared.entry"))
+        val alias=Files.createSymbolicLink(temp.resolve("alias"),root.fileName)
+        assertEquals(listOf("shared.entry"),FileKnowledgeRepository.load(alias).rules.map { it.id })
+        assertEquals(FileKnowledgeRepository.load(root),FileKnowledgeRepository.load(alias))
+    }
+
+    @Test
+    fun `links inside knowledge cannot hide directories or import other files`(@TempDir temp:Path) {
+        val outside=Files.createDirectory(temp.resolve("outside"))
+        val file=Files.writeString(outside.resolve("entry.yml"),candidateRule("shared.entry"))
+        for (target in listOf(outside,file)) {
+            val root=Files.createDirectory(temp.resolve("library-"+target.fileName))
+            Files.createSymbolicLink(root.resolve(target.fileName),target)
+            assertThrows(IllegalArgumentException::class.java) { FileKnowledgeRepository.load(root) }
+        }
+    }
+
     @Test
     fun `loads yaml files in stable path order and reports violations`() {
         val root=Files.createTempDirectory("ftckb-rules")

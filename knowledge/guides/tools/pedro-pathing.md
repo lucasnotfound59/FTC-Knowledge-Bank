@@ -93,7 +93,7 @@ public static Follower create(HardwareMap h) {
 1. forward pod 接 Pinpoint x port，lateral/strafe pod 接 y port；贴纸/接口朝上。官方 [Pinpoint 指南](https://pedropathing.com/docs/pathing/tuning/localization/pinpoint)要求插在 I2C port 0 以外的端口。
 2. 在 RC Configuration 为 Pinpoint 设唯一 hardware name，核对 pod 型号与实际方向。先架空、检查接线和固定，再手推定位；不要给电机下路径命令。
 3. 记录机器人旋转中心，测量 pod offset。不要复制 20827、16093 或官方例子数值。
-4. 运行 Pinpoint AutoTuner；连到 Robot Controller 后访问 http://192.168.43.1:10158，依次完成型号/自定义分辨率、前进方向、横移方向和逆时针 180° offset 测试，把生成配置复核后放入 Constants.java。
+4. 运行 Pinpoint AutoTuner；连到 Robot Controller 后访问 `http://192.168.43.1:10158`，依次完成型号/自定义分辨率、前进方向、横移方向和逆时针 180° offset 测试，把生成配置复核后放入 Constants.java。
 5. 再运行 Localization Test：向前推动时 x 增加、向左推动时 y 增加；已知距离与角度误差和静止漂移均应达到队内预定阈值。任何失败都不得进入路径调参。
 
 ### Pinpoint 参数契约

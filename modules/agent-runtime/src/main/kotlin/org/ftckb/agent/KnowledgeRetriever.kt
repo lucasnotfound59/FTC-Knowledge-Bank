@@ -108,9 +108,18 @@ class KnowledgeRetriever private constructor(
         } catch (_:IOException) {
             throw KnowledgeAccessException()
         }
-        val headingMatches=guides.filter { section -> terms.any { it in section.heading.lowercase() } }
-        val textOnly=guides.filterNot { section -> section in headingMatches }
-        return (headingMatches+textOnly)
+        // Filesystem enumeration has no stable order. Within each relevance tier, prefer
+        // one section per matching guide before spending the remaining budget on repeats.
+        val (headings,body)=guides.sortedBy { it.path }.partition { section ->
+            val title=section.heading.lowercase()
+            terms.any { it in title }
+        }
+        fun diverse(matches:List<GuideEvidence>):List<GuideEvidence> {
+            val seen=mutableSetOf<String>()
+            val (first,more)=matches.partition { seen.add(it.path) }
+            return first+more
+        }
+        return (diverse(headings)+diverse(body))
             .take(MAX_GUIDE_SECTIONS)
             .sortedWith(compareBy({ it.path },{ it.heading }))
     }

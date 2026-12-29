@@ -1,6 +1,7 @@
 package org.ftckb.knowledge
 
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import kotlin.io.path.extension
 import kotlin.io.path.readText
@@ -13,8 +14,16 @@ data class KnowledgeLoadResult(val rules:List<KnowledgeRule>,val violations:List
 object FileKnowledgeRepository {
     fun load(root:Path):KnowledgeLoadResult {
         require(Files.isDirectory(root)) { "knowledge root is not a directory: $root" }
-        val files=Files.walk(root).use { paths ->
-            paths.filter { Files.isRegularFile(it) && it.extension in setOf("yaml","yml") }
+        // isDirectory follows a root alias, but walk does not. Resolve the explicitly supplied
+        // root once, then refuse nested links rather than silently dropping a rule subtree.
+        val files=Files.walk(root.toRealPath()).use { paths ->
+            paths.filter {
+                val ruleFile=it.extension=="yaml" || it.extension=="yml"
+                if (Files.isSymbolicLink(it)) {
+                    require(!ruleFile && !Files.isDirectory(it)) { "symbolic link in rule tree: $it" }
+                    false // An unrelated file such as a linked Markdown guide is not a rule input.
+                } else ruleFile && Files.isRegularFile(it,LinkOption.NOFOLLOW_LINKS)
+            }
                 .sorted()
                 .toList()
         }
