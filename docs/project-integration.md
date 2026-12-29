@@ -31,7 +31,7 @@ python3 -m venv /path/to/ftckb-venv
 
 下文 `python3` 替换为该虚拟环境 Python。Windows 使用环境内 `python.exe`，或 `py -3`。不要向共享配置提交个人 `JAVA_HOME`、`sdk.dir` 或 SDK 绝对路径。这个独立 CLI 构建不需要 Android SDK；机器人编译仍需要队员自己的 Android SDK。
 
-首次安装须指定包含本功能的 tag 或完整 40 位 commit SHA。仓库 V0.9.0、CLI 2.1.0、YAML v4、kernel JSON v2、项目接入协议 v2 是独立版本轴；当前知识总数为 65（46 已批准 + 19 候选）。README 的版本不代表同名 tag 已发布。正式 tag 发布前，请使用包含本 Skill 和脚本的已提交版本；审阅所选 checkout 后用 `git rev-parse HEAD` 获取完整 SHA，不要把旧版本 SHA 或 `main` 传给安装器。
+首次安装须指定包含本功能的 tag 或完整 40 位 commit SHA。仓库 V1.7.0、CLI 2.2.0、YAML v4、kernel JSON v2、项目接入协议 v2 是独立版本轴；当前知识总数为 84（52 已批准 + 32 候选）。README 的版本不代表同名 tag 已发布。正式 tag 发布前，请使用包含本 Skill 和脚本的已提交版本；审阅所选 checkout 后用 `git rev-parse HEAD` 获取完整 SHA，不要把旧版本 SHA 或 `main` 传给安装器。
 
 ## 安装与 dry-run
 
@@ -45,6 +45,8 @@ python3 .agents/skills/ftckb-integrate/scripts/integrate.py \
 
 `FULL_COMMIT_SHA` 必须替换为实际完整 SHA，也可传实际存在的 tag。默认来源是官方 GitHub 仓库；测试镜像可显式 `--repository URL`。不接受 branch 名，不把 README 示例队号作为默认值；缺少 team/season 时脚本报错，Agent 应询问。
 
+首次接入先在本地核对 profile 和子模块路径，再查询远端。若 `.gitmodules` 已有其他名称占用该路径，请先查明是否残留上次安装的注册信息。已有接入要求该路径只登记一次，对应的 URL 也必须唯一且与配置一致。
+
 dry-run 会查询远程或在临时目录获取选定版本，以检查模板与冲突，但**不写目标文件、index、Git 配置，也不构建**。计划说明创建/更新哪些文件和 submodule。去掉 `--dry-run`、保留 `--prepare-only` 执行同一命令，先准备文件和独立 CLI：
 
 ```text
@@ -57,6 +59,8 @@ dry-run 会查询远程或在临时目录获取选定版本，以检查模板与
 ```
 
 `git submodule add` 会暂存 `.gitmodules` 和 gitlink；这是明确的 Git 副作用，不是 commit。安装器不自动暂存其余文件，不 commit/push，不创建/切换目标分支，不安装 hooks。已有 `.gitmodules` 用户改动会导致预检停止，避免意外暂存。
+
+准备交付接入变更时，在父仓库运行 `git ls-files --stage -- tools/FTC-Knowledge-Bank`。应当只有一行，模式为 `160000`、阶段为 `0`、路径完全匹配，SHA 与配置中的 `source.commit` 一致。提交时将这个 gitlink 与 `.gitmodules`、项目配置、Skill 和 AGENTS 托管段一起交付。仅提交文件会让其他队员无法初始化子模块。
 
 ## 分阶段准备与验收
 
@@ -174,7 +178,7 @@ python3 tools/FTC-Knowledge-Bank/.agents/skills/ftckb-integrate/scripts/project.
 
 `RETURNED_UUID` 是占位，使用成功 resolve 返回的 `nextSteps.cwd/argv` 中的准确 ID；不手填多份 context，也不选最近一次。新 work 入口不构建、不联网，要求已有 CLI 发行和匹配 build receipt；缺失时先显式准备，再运行 CLI 验收/resolve。内核输出位于 `kernel.output`，仍按原 schemaVersion 校验；旧 resolve/check 默认输出和退出码保留，也保留原构建行为，但不具有关联证明。
 
-`resolve|check` 还可用 `--work-mode normal|test|dev` 透传逐任务工作模式，例如用户明确指定测试代码时 `project.py resolve --project . --work-mode test`，或用户明确指定 dev 代码时 `project.py check --project . --diff /tmp/change.patch --work-mode dev`。该参数不写入 `.ftckb/project.yaml`，不改变固定版本、team、season、profiles 或托管文件；省略时保持原命令与输出。`--work-mode dev` 缺少 `--diff` 时包装器拒绝执行。模式不能按文件名、路径或依赖推断，只有用户明确指定才使用；包装器会核对内核响应确实回报了请求的 `workMode`，避免旧内核静默忽略。
+`resolve|check` 支持逐任务选项 `--work-mode normal|test|dev`。仅在用户明确指定时启用 test 或 dev，不按文件名、路径或依赖推断。用户指定 dev 时，`resolve --work-mode dev` 不接受补丁，`check --work-mode dev` 必须另传 `--diff FILE`。模式不写入项目配置。包装器会比对请求和内核响应中的工作模式，默认 normal 也会拒绝意外返回的 test 或 dev 结果。
 
 ### 工作收据边界
 
@@ -213,18 +217,30 @@ python3 tools/FTC-Knowledge-Bank/.agents/skills/ftckb-integrate/scripts/verify.p
 
 硬规则与软建议应区分：接入参数、版本一致性、避免覆盖用户内容是工程保护；只有适用范围明确、可可靠判定的代码规范才适合硬检查。命名、架构、调参经验等当前多数是 soft。
 
-当前 **5 条生效规则带硬检查**。跨赛季 `global.test-utility-layout` 硬拦截确定的错误 TeamCode 路径和 JUnit 新增（退出码 1）：机器人侧 OpMode 在 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tests/`，可复用工具在 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/`。完整 Agent instruction 仍负责无法由路径可靠判定的语义分类；此规则不禁止 Knowledge Bank 自身的 Kotlin/CLI JUnit 测试。`official.keep-customizations-in-teamcode` 只对 `build.common.gradle` 保持 hard 保护；`global.vendor-documented-build-dependencies` 对 `build.dependencies.gradle` 的任何触及（含删除/重命名）输出跨赛季条件式 soft，要求 Agent 提供第一方厂商文档或固定 commit、精确依赖版本和 diff 逐项对应。规则引擎不联网鉴别来源、不验证证据真伪，soft 不代表机器已证明合规，也不是静默放行。两条 approved Limelight validity/freshness 规则没有 hard checks，而是 `reviewTriggers` 驱动的**条件式 soft**：相机类型或结果读取的新增行命中触发条件才进入 `soft`；无关 Java 不产生 Limelight soft。触发 soft 时 check 仍是退出码 0（没有其他硬违规时），只要求人工/模型复核，不是机器已证明违规或硬件安全；**Agent 必须向用户报告**该 soft，且不得插入无意义的 `isValid()`/时间戳代码。check 仍是静态文本检查，不是完整 Java 语义分析，也不能证明硬件安全。
+当前最多 **6 条生效规则带硬检查**。2026-2027 赛季的 generic 为 3 条，command-based 正式代码为 4 条。后者包含 `global.solverslib-production-imports`，还需人工核对 [SolversLib](../knowledge/guides/setup/solverslib.md) 的实际使用。跨赛季 `global.test-utility-layout` 硬拦截确定的错误 TeamCode 路径和 JUnit 新增（退出码 1）：机器人侧 OpMode 在 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tests/`，可复用工具在 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/`。完整 Agent instruction 仍负责无法由路径可靠判定的语义分类；此规则不禁止 Knowledge Bank 自身的 Kotlin/CLI JUnit 测试。`official.keep-customizations-in-teamcode` 只对 `build.common.gradle` 保持 hard 保护；`global.vendor-documented-build-dependencies` 对 `build.dependencies.gradle` 的任何触及（含删除/重命名）输出跨赛季条件式 soft，要求 Agent 提供第一方厂商文档或固定 commit、精确依赖版本和 diff 逐项对应。规则引擎不联网鉴别来源、不验证证据真伪，soft 不代表机器已证明合规，也不是静默放行。两条 approved Limelight validity/freshness 规则没有 hard checks，而是 `reviewTriggers` 驱动的**条件式 soft**：相机类型或结果读取的新增行命中触发条件才进入 `soft`；无关 Java 不产生 Limelight soft。触发 soft 时 check 仍是退出码 0（没有其他硬违规时），只要求人工/模型复核，不是机器已证明违规或硬件安全；**Agent 必须向用户报告**该 soft，且不得插入无意义的 `isValid()`/时间戳代码。check 仍是静态文本检查，不是完整 Java 语义分析，也不能证明硬件安全。
 
 ## fresh clone、升级和失败恢复
 
-其他队员克隆已经提交了接入配置的项目后：
+队员拿到新克隆后，先用外部已审阅入口做 [doctor 诊断](#只读接入诊断)。若 `source.gitlink` 失败，即使 `.gitmodules` 存在，也要先在父仓库核对记录。
+
+```bash
+git ls-tree HEAD -- tools/FTC-Knowledge-Bank
+git ls-files --stage -- tools/FTC-Knowledge-Bank
+git diff --cached -- tools/FTC-Knowledge-Bank
+```
+
+- HEAD 和索引都缺少记录时，请维护者核对原始接入提交并补交固定 SHA 的 gitlink。初始化命令无法自行补齐父仓库记录。
+- 只有索引缺失、记录为普通文件或 SHA 不符时，先复核暂存区和预期版本，保留本地改动。不要随意修改配置去迎合错误的索引。
+- `source.metadata` 和 `source.gitlink` 均通过、子模块未初始化且路径为空或不存在时，按 `initialize` 建议执行以下命令。若提示 `review-source`，先检查本地目录、符号链接和未提交文件。
 
 ```bash
 git submodule update --init -- tools/FTC-Knowledge-Bank
 python3 tools/FTC-Knowledge-Bank/.agents/skills/ftckb-integrate/scripts/verify.py --project .
 ```
 
-旧 v1 项目保持原固定 SHA，不自动迁移。v1→v2 升级必须显式选择 profile；已有有效 v2 配置升级时可以保留原选择。升级时显式选择新版本，先 dry-run，再运行安装器的 `--ref NEW_TAG_OR_SHA`。它更新 gitlink、配置和未被人工修改的模板，重新构建并验收。没有 `--ref` 不升级；不要 `git pull` submodule 或 `git submodule update --remote`。
+旧 v1 项目保持原固定 SHA，不自动迁移。v1→v2 升级必须显式选择 profile；已有有效 v2 配置升级时可以保留原选择。升级时显式选择新版本，先 dry-run，再运行安装器的 `--ref NEW_TAG_OR_SHA`。它更新 gitlink、配置和未被人工修改的模板，重新构建并验收。省略 `--ref` 会复用原 SHA，显式空值会报错。不要 `git pull` submodule 或 `git submodule update --remote`。
+
+如果构建收据仍在但启动器或 `knowledge-cli.jar` 丢失，重跑 `--prepare-only` 会重新构建。使用本次返回的摘要执行 CLI 验收。只读诊断、`--accept` 和 `work` 都不会自动重建。
 
 构建失败：托管文件和固定 submodule 保留，修正 JDK、缓存权限或网络后重跑安装或 verify。版本/路径冲突：先查看 `git status`、`.gitmodules`、配置与 submodule HEAD，不直接 reset/删除目录。安装中途被强制终止可能留下 Git 注册或部分托管文件；脚本宁可拒绝未知残留，也不猜测并删除。审阅具体残留后人工恢复；不要执行全仓库 `git clean -fdx` 或 `git reset --hard`。
 

@@ -12,14 +12,16 @@ import unittest
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from unittest.mock import patch
 
-from test_integration import ROOT,BUNDLE,IntegrationTest,git,project,snapshot,write
+import test_integration as fixture
+from test_integration import ROOT,BUNDLE,git,project,snapshot,write
 import dashboard_connection as connection
 
 
 class DashboardConnectionTest(unittest.TestCase):
-    setUpFixture=IntegrationTest.setUp
-    args=IntegrationTest.args
-    install=IntegrationTest.install
+    # Import the fixture module, not its TestCase, so unittest collects each case once.
+    setUpFixture=fixture.IntegrationTest.setUp
+    args=fixture.IntegrationTest.args
+    install=fixture.IntegrationTest.install
 
     def setUp(self):
         self.setUpFixture()

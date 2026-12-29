@@ -11,8 +11,8 @@ import tempfile
 from urllib.parse import urlsplit
 
 sys.dont_write_bytecode=True
-from project import (CONFIG,SOURCE,SKILL,BEGIN,END,IntegrationError,agents_block,check_pin,
-                     digest,git,identity,load_config,module_metadata,project_root,run,safe_path,source_versions,validator)
+from project import (CONFIG,SOURCE,SKILL,BEGIN,END,MODULE_QUERY,WiringError,IntegrationError,agents_block,can_initialize,check_pin,
+                     digest,git,identity,load_config,module_metadata,project_root,run,safe_path,source_modules,source_versions,validator)
 from integration_contract import normalize_profiles
 
 REPOSITORY="https://github.com/lucasnotfound59/FTC-Knowledge-Bank.git"
@@ -53,7 +53,9 @@ def pinned_source(repository,commit,existing=None):
         return
     with tempfile.TemporaryDirectory(prefix="ftckb-source-") as temp:
         source=Path(temp)/"source"
-        run(["git","clone","--quiet","--no-checkout","--no-hardlinks","--",repository,source])
+        # Local clones can race with automatic repacking even with --no-hardlinks.
+        # Negotiate the objects through Git's normal transport for local mirrors too.
+        run(["git","clone","--quiet","--no-checkout","--no-local","--",repository,source])
         if git(source,"cat-file","-e",commit+"^{commit}",check=False).returncode:
             git(source,"fetch","--quiet","origin",commit)
         actual=git(source,"rev-parse","--verify",commit+"^{commit}").stdout.strip()
@@ -140,26 +142,35 @@ def integrate(args):
     repository=repository_url(args.repository or (old["source"]["repository"] if old else REPOSITORY))
     if old and repository!=old["source"]["repository"]:
         raise IntegrationError("Changing submodule repository is not an automatic upgrade; review a manual migration")
-    ref=args.ref or (old["source"]["ref"] if old else None)
-    commit=old["source"]["commit"] if old and args.ref is None else resolve_ref(repository,ref)
+    ref=old["source"]["ref"] if old and args.ref is None else args.ref
     source_path=safe_path(root,SOURCE)
     existing=None
     if old:
         module_metadata(root,old)
         if (source_path/".git").exists():
             existing=check_pin(root,old)
-        elif source_path.exists() and any(source_path.iterdir()):
-            raise IntegrationError("Uninitialized submodule directory is not empty")
+        elif not can_initialize(source_path):
+            raise WiringError("Uninitialized submodule path is not an empty directory. Inspect local files before retrying.")
     else:
+        try:
+            normalize_profiles([] if args.generic_profile else args.profile)
+        except IntegrationError:
+            raise WiringError("New installs require --generic-profile or a valid, compatible set of --profile names.") from None
         if source_path.exists() or git(root,"ls-files","--",SOURCE).stdout:
             raise IntegrationError(f"Conflicting existing path: {SOURCE}; refusing adoption or overwrite")
         if git(root,"status","--porcelain","--",".gitmodules").stdout:
             raise IntegrationError(".gitmodules has user changes; finish or save those before adding a submodule")
         safe_path(root,".gitmodules")
+        registered=git(root,*MODULE_QUERY,check=False)
+        if registered.returncode not in (0,1) or source_modules(registered.stdout):
+            raise WiringError(f"Review .gitmodules before installation. It must be readable and {SOURCE} must be unregistered.")
         if git(root,"config","--file",".gitmodules","--get-regexp",r"^submodule\.ftckb\.",check=False).stdout:
             raise IntegrationError("Submodule name ftckb is already used")
         if git(root,"config","--local","--get-regexp",r"^submodule\.ftckb\.",check=False).stdout:
             raise IntegrationError("A previous submodule.ftckb registration exists; inspect it before retrying")
+    # Check the local wiring before any remote tag lookup. An empty --ref
+    # must never re-resolve a stored tag whose target may have changed.
+    commit=old["source"]["commit"] if old and args.ref is None else resolve_ref(repository,ref)
     with pinned_source(repository,commit,existing) as source:
         skill,block=template_files(source)
         protocol=source_versions(source)
@@ -243,7 +254,10 @@ def main(argv=None):
         return code
     except (IntegrationError,OSError,ValueError) as error:
         if staged:
-            code,payload=failure("prepare","integration_error");print(json.dumps(payload,ensure_ascii=False));return code
+            code,payload=failure("prepare","integration_error")
+            if isinstance(error,WiringError):
+                payload["error"]["message"]=str(error)
+            print(json.dumps(payload,ensure_ascii=False));return code
         print(json.dumps({"installationOk":False,"error":str(error),
                           "recovery":"No user files were reset. Inspect git status; build failures can be retried with the same command."},ensure_ascii=False))
         return 2

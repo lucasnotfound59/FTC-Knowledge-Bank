@@ -99,6 +99,18 @@ def snapshot(root):
     return {str(path.relative_to(root)):path.read_bytes() for path in root.rglob("*") if path.is_file()}
 
 
+def partial_installation(source,target):
+    """A teammate committed the integration files but omitted the submodule entry."""
+    initialize(target)
+    for relative in (".gitmodules",project.CONFIG,project.SKILL,"AGENTS.md",
+                     "settings.gradle","TeamCode/build.gradle"):
+        destination=target/relative
+        destination.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(source/relative,destination)
+    commit(target)
+    return target
+
+
 FAKE_KERNEL='''import json,sys
 from pathlib import Path
 args=sys.argv[1:]
@@ -151,16 +163,20 @@ class ShellEntryTest(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(prefix="ftckb-shell-")
         self.addCleanup(self.temp.cleanup)
-        self.root=Path(self.temp.name)/"repo with spaces"
-        self.root.mkdir()
+        self.root=Path(self.temp.name)/"knowledge bank"
+        (self.root/"scripts").mkdir(parents=True)
+        self.script=self.root/"scripts/check-gate.sh"
+        shutil.copy2(ROOT/"scripts/check-gate.sh",self.script)
+        self.robot=Path(self.temp.name)/"robot with spaces"
+        self.robot.mkdir()
         self.launcher=self.root/"apps/knowledge-cli/build/install/ftckb/bin/ftckb"
         write(self.root,str(self.launcher.relative_to(self.root)),
               '#!/bin/sh\nprintf "%s\\n" "$@"\nexit "${FTCKB_GATE_EXIT:-0}"\n')
         self.launcher.chmod(0o755)
-        self.base=[str(self.root),str(self.root/"knowledge with spaces"),"20827","2025-2026"]
+        self.base=[str(self.robot),str(self.root/"knowledge with spaces"),"20827","2025-2026"]
 
     def gate(self,args,code=0):
-        return subprocess.run(["sh",str(ROOT/"scripts/check-gate.sh"),*args],
+        return subprocess.run(["sh",str(self.script),*args],cwd=self.robot,
                               env=os.environ|{"FTCKB_GATE_EXIT":str(code)},
                               capture_output=True,text=True,timeout=10)
 
@@ -190,26 +206,68 @@ class ShellEntryTest(unittest.TestCase):
 
     def test_gate_builds_missing_launcher_and_returns_two_on_build_failure(self):
         self.launcher.rename(self.root/"launcher-template")
-        write(self.root,"gradlew",'#!/bin/sh\nprintf "%s\\n" "$@" >build-args\n'
+        write(self.root,"gradlew",'#!/bin/sh\necho "build output"\nprintf "%s\\n" "$@" >build-args\n'
               'test "${FTCKB_GATE_BUILD_FAIL:-0}" = 0 || exit 9\n'
               'cp launcher-template apps/knowledge-cli/build/install/ftckb/bin/ftckb\n')
         (self.root/"gradlew").chmod(0o755)
         with patch.dict(os.environ,{"FTCKB_GATE_BUILD_FAIL":"1"}):
-            self.assertEqual(2,self.gate(self.base+["generic"]).returncode)
+            failed=self.gate(self.base+["generic"])
+            self.assertEqual(2,failed.returncode)
+            self.assertEqual("",failed.stdout)
+            self.assertIn("build output",failed.stderr)
         self.assertFalse(self.launcher.exists())
         result=self.gate(self.base+["generic"],1)
         self.assertEqual(1,result.returncode)
         self.assertTrue(self.launcher.is_file())
         self.assertEqual([":apps:knowledge-cli:installDist","--no-daemon"],
                          (self.root/"build-args").read_text().splitlines())
+        self.assertIn("build output",result.stderr)
+        self.assertEqual("check",result.stdout.splitlines()[0])
         self.assertIn("--generic-profile",result.stdout.splitlines())
 
-    def test_smoke_successful_resolves_explicitly_choose_generic(self):
-        lines=[line for line in (ROOT/"scripts/smoke.sh").read_text().splitlines()
-               if '"$FTCKB" resolve knowledge --team' in line]
-        self.assertEqual(2,len(lines))
-        for line in lines:
-            self.assertIn("--generic-profile",line)
+    def test_gate_never_executes_robot_build_or_launcher_and_keeps_caller_paths(self):
+        for target in (self.robot/"gradlew",self.robot/self.launcher.relative_to(self.root)):
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_text("#!/bin/sh\ntouch wrong-project\nexit 44\n")
+            target.chmod(0o755)
+        # A relative link in the caller's tree must still use the reviewed checkout.
+        link=self.robot/"scripts/check-gate.sh"
+        link.parent.mkdir()
+        link.symlink_to(os.path.relpath(self.script,link.parent))
+        self.script=link
+        self.launcher.write_text('#!/bin/sh\npwd -P\nprintf "%s\\n" "$@"\n')
+        before=snapshot(self.robot)
+        args=[".","../knowledge bank/knowledge","20827","2026-2027","command-based","pr 42.diff"]
+        result=self.gate(args)
+        self.assertEqual(0,result.returncode,result.stderr)
+        self.assertEqual([str(self.robot.resolve()),"check",".","--knowledge",args[1],
+                          "--team","20827","--season","2026-2027","--profile","command-based",
+                          "--diff","pr 42.diff","--json"],result.stdout.splitlines())
+        self.assertEqual(before,snapshot(self.robot))
+
+    def test_gate_rejects_empty_roots_and_absent_build_artifact(self):
+        for index in (0,1):
+            args=self.base+["generic"]
+            args[index]=""
+            result=self.gate(args)
+            self.assertEqual(64,result.returncode)
+            self.assertEqual("",result.stdout)
+        self.launcher.rename(self.root/"launcher-template")
+        write(self.root,"gradlew","#!/bin/sh\necho missing-output\n")
+        (self.root/"gradlew").chmod(0o755)
+        result=self.gate(self.base+["generic"])
+        self.assertEqual(2,result.returncode)
+        self.assertEqual("",result.stdout)
+        self.assertIn("installDist",result.stderr)
+
+    def test_smoke_successful_resolves_choose_explicit_profiles_for_both_seasons(self):
+        marker='"$FTCKB" resolve knowledge --team '
+        calls=[line.split(marker,1)[1] for line in (ROOT/"scripts/smoke.sh").read_text().splitlines()
+               if marker in line]
+        self.assertCountEqual(["20827 --season 2025-2026 --generic-profile --json",
+                               "16093 --season 2025-2026 --generic-profile --json",
+                               "20827 --season 2026-2027 --profile command-based --json",
+                               "16093 --season 2026-2027 --generic-profile --json"],calls)
 
 
 class IntegrationTest(unittest.TestCase):
@@ -398,9 +456,32 @@ class IntegrationTest(unittest.TestCase):
                        {"profile":["command-based"],"generic_profile":True}):
             with self.subTest(values=values):
                 before=snapshot(self.target)
-                with self.assertRaises(project.IntegrationError):
+                with patch.object(integrate,"run",side_effect=AssertionError("no tag lookup")),self.assertRaises(project.IntegrationError):
                     self.install(**values)
                 self.assertEqual(before,snapshot(self.target))
+
+    def test_orphaned_module_path_is_rejected_before_looking_up_release(self):
+        git(self.target,"config","--file",".gitmodules","submodule.previous.path",project.SOURCE)
+        commit(self.target)
+        before=snapshot(self.target)
+        with patch.object(integrate,"run",side_effect=AssertionError("no tag lookup")):
+            with self.assertRaisesRegex(project.IntegrationError,".gitmodules"):
+                self.install(dry_run=True)
+        self.assertEqual(before,snapshot(self.target))
+
+    def test_invalid_pinned_schema_returns_bounded_diagnostic_before_installation(self):
+        write(self.source,"docs/kernel-contract.schema.json",'{"type":"PRIVATE"}')
+        sha=commit(self.source)
+        before=snapshot(self.target)
+        stream=io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            code=integrate.main(["--project",str(self.target),"--repository",str(self.source),
+                                 "--team","16093","--season","2026-2027","--generic-profile",
+                                 "--ref",sha,"--prepare-only"])
+        self.assertEqual(2,code)
+        self.assertEqual("integration_error",json.loads(stream.getvalue())["error"]["code"])
+        self.assertNotIn("PRIVATE",stream.getvalue())
+        self.assertEqual(before,snapshot(self.target))
 
     def test_dry_run_does_not_touch_files_index_or_config(self):
         before=snapshot(self.target)
@@ -451,6 +532,23 @@ class IntegrationTest(unittest.TestCase):
                 with self.assertRaises(project.IntegrationError):
                     self.install(**values)
                 self.assertEqual(before,snapshot(self.target))
+
+    def test_empty_ref_does_not_refresh_previous_tag(self):
+        self.install()
+        before=snapshot(self.target)
+        with patch.object(integrate,"run",side_effect=AssertionError("no tag lookup")):
+            with self.assertRaisesRegex(project.IntegrationError,"--ref"):
+                self.install(ref="")
+        self.assertEqual(before,snapshot(self.target))
+
+    def test_partial_installation_cannot_be_updated_by_following_a_tag(self):
+        self.install()
+        partial=partial_installation(self.target,self.base/"partial")
+        before=snapshot(partial)
+        with patch.object(integrate,"run",side_effect=AssertionError("no tag lookup")):
+            with self.assertRaisesRegex(project.IntegrationError,"missing.*gitlink"):
+                self.install(project=str(partial))
+        self.assertEqual(before,snapshot(partial))
 
     def test_existing_source_directory_is_not_adopted(self):
         write(self.target,project.SOURCE+"/user.txt","keep")
@@ -600,7 +698,7 @@ class IntegrationTest(unittest.TestCase):
                               "+++ b/TeamCode/New.java\n"
                               "@@ -0,0 +1,1 @@\n"
                               "+class New {}\n",encoding="utf-8")
-        for name,mode,extra in (("resolve","test",[]),("check","test",[]),
+        for name,mode,extra in (("resolve","test",[]),("resolve","dev",[]),("check","test",[]),
                                 ("check","dev",["--diff",str(patch_file)])):
             with self.subTest(command=name,mode=mode):
                 result=command(sys.executable,ROOT/BUNDLE/"scripts/project.py",name,
@@ -644,6 +742,11 @@ class IntegrationTest(unittest.TestCase):
             with self.assertRaisesRegex(project.IntegrationError,"work mode"):
                 project.kernel(source,config,"check",self.target,
                                diff=str(patch_file),work_mode="dev")
+        for mode in ("test","dev"):
+            response=subprocess.CompletedProcess([],0,json.dumps(valid|{"workMode":mode}),"")
+            with self.subTest(unrequested=mode),patch.object(project,"run",return_value=response):
+                with self.assertRaisesRegex(project.IntegrationError,"work mode"):
+                    project.kernel(source,config,"check",self.target)
 
     def test_project_adapter_refuses_dev_without_diff_and_validate_with_work_mode(self):
         self.install()
@@ -693,6 +796,17 @@ class IntegrationTest(unittest.TestCase):
                 payload=json.loads(path.read_text())
                 self.assertIn(payload["schemaVersion"],schemas)
                 schemas[payload["schemaVersion"]].validate(payload)
+
+    def test_temporary_pin_uses_git_transport_even_for_a_local_mirror(self):
+        # A file-by-file local clone can lose a loose object during automatic repacking.
+        with patch.object(integrate,"run",wraps=integrate.run) as run:
+            with integrate.pinned_source(str(self.source),self.sha) as pinned:
+                self.assertEqual(self.sha,git(pinned,"rev-parse","HEAD"))
+                self.assertFalse((pinned/".git/objects/info/alternates").exists())
+                self.assertEqual(git(self.source,"ls-tree","-r","HEAD"),git(pinned,"ls-tree","-r","HEAD"))
+            clone=next(c.args[0] for c in run.call_args_list if c.args[0][:2]==["git","clone"])
+            self.assertIn("--no-local",clone)
+            self.assertFalse(pinned.exists())
 
     @unittest.skipUnless(os.environ.get("FTCKB_REAL_INTEGRATION")=="1","Set FTCKB_REAL_INTEGRATION=1 for a real pinned-source Gradle build and CLI run")
     def test_real_cli_from_pinned_source(self):
@@ -804,6 +918,61 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(["git","submodule","update","--init","--",project.SOURCE],step["argv"])
         git(clone,"config","--file",".gitmodules","submodule.ftckb.url","mismatch")
         self.assertFalse(any(s["code"]=="initialize" for s in doctor.diagnose(clone)["nextSteps"]))
+
+    def test_partial_install_distinguishes_missing_wrong_path_and_mismatched_gitlink(self):
+        self.install()
+        for kind in ("missing","nested","file","wrong-pin"):
+            partial=partial_installation(self.target,self.base/kind)
+            if kind=="nested":
+                git(partial,"update-index","--add","--cacheinfo","160000,"+self.sha+","+project.SOURCE+"/other")
+            elif kind=="file":
+                write(partial,project.SOURCE+"/helper.txt","user file\n")
+                git(partial,"add","--",project.SOURCE+"/helper.txt")
+            elif kind=="wrong-pin":
+                git(partial,"update-index","--add","--cacheinfo","160000,"+self.head+","+project.SOURCE)
+            before=snapshot(partial)
+            with self.subTest(kind=kind):
+                payload=doctor.diagnose(partial)
+                self.assertFalse(payload["ok"])
+                checks=self.checks(payload)
+                self.assertEqual("passed",checks["source.metadata"]["status"])
+                self.assertEqual("failed",checks["source.gitlink"]["status"])
+                expected={"missing":"missing","nested":"160000","file":"160000","wrong-pin":"source.commit"}
+                self.assertIn(expected[kind],checks["source.gitlink"]["message"])
+                self.assertTrue(any(s["code"]=="repair-gitlink" for s in payload["nextSteps"]))
+                self.assertFalse(any("argv" in s for s in payload["nextSteps"]))
+                with self.assertRaisesRegex(project.IntegrationError,"gitlink"):
+                    project.check_pin(partial,project.load_config(partial))
+                self.assertEqual(before,snapshot(partial))
+
+    def test_uninitialized_nonempty_directory_does_not_recommend_checkout(self):
+        self.install();commit(self.target)
+        clone=self.base/"clone";command("git","clone","--quiet",self.target,clone)
+        write(clone,project.SOURCE+"/user.txt","local work")
+        before=snapshot(clone)
+        payload=doctor.diagnose(clone)
+        self.assertEqual("passed",self.checks(payload)["source.gitlink"]["status"])
+        self.assertTrue(any(s["code"]=="review-source" for s in payload["nextSteps"]))
+        self.assertFalse(any("argv" in s for s in payload["nextSteps"]))
+        with self.assertRaisesRegex(project.IntegrationError,"preserve local files"):
+            project.check_pin(clone,project.load_config(clone))
+        with self.assertRaisesRegex(project.IntegrationError,"not an empty directory"):
+            self.install(project=str(clone),ref=None,dry_run=True)
+        self.assertEqual(before,snapshot(clone))
+
+    def test_duplicate_submodule_url_blocks_init_and_does_not_leak_unknown_value(self):
+        self.install();commit(self.target)
+        clone=self.base/"clone";command("git","clone","--quiet",self.target,clone)
+        git(clone,"config","--file",".gitmodules","submodule.ftckb.url","PRIVATE")
+        git(clone,"config","--file",".gitmodules","--add","submodule.ftckb.url",str(self.source.resolve()))
+        before=snapshot(clone)
+        payload=doctor.diagnose(clone)
+        self.assertEqual("failed",self.checks(payload)["source.metadata"]["status"])
+        self.assertNotIn("PRIVATE",json.dumps(payload))
+        self.assertFalse(any("argv" in s for s in payload["nextSteps"]))
+        with self.assertRaisesRegex(project.IntegrationError,"URL"):
+            project.module_metadata(clone,project.load_config(clone))
+        self.assertEqual(before,snapshot(clone))
 
     def test_dirty_pin_and_gitlink_checks_remain_independent(self):
         self.install()
@@ -1027,6 +1196,19 @@ class WorkReceiptTest(unittest.TestCase):
         self.assertEqual("work-resolve",payload["command"])
         self.assertEqual("created",payload["receipt"]["status"])
         self.assertEqual("resolve",payload["kernel"]["output"]["command"])
+
+    def test_missing_gitlink_returns_a_repair_hint_without_work_receipt(self):
+        self.install()
+        partial=partial_installation(self.target,self.base/"partial")
+        before=snapshot(partial)
+        result=self.call("resolve","--project",partial)
+        self.assertEqual(2,result.returncode,result.stdout+result.stderr)
+        payload=json.loads(result.stdout)
+        self.assertEqual("integration-invalid",payload["error"]["code"])
+        self.assertIn("gitlink",payload["error"]["message"])
+        self.assertIsNone(payload["kernel"])
+        self.assertIsNone(payload["receipt"])
+        self.assertEqual(before,snapshot(partial))
 
     def test_code_changes_and_repeat_checks_keep_same_receipt(self):
         self.install(); resolved=self.resolve(); identifier=resolved["receipt"]["id"]

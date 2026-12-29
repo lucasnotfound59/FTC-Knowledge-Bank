@@ -57,6 +57,32 @@ class StagedInstallationTest(unittest.TestCase):
         self.assertNotIn("installationOk",payload)
         self.assertEqual(before,snapshot(self.target))
 
+    def test_partial_installation_keeps_structured_error_and_explains_gitlink(self):
+        self.prepare()
+        partial=fixture.partial_installation(self.target,self.base/"partial")
+        before=snapshot(partial)
+        stream=io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            code=integrate.main(["--project",str(partial),"--prepare-only","--dry-run"])
+        payload=json.loads(stream.getvalue())
+        self.assertEqual(2,code)
+        self.assertEqual("integration_error",payload["error"]["code"])
+        self.assertIn("gitlink",payload["error"]["message"])
+        self.assertEqual("not_performed",payload["kernelStatus"])
+        self.assertEqual(before,snapshot(partial))
+
+    def test_prepare_rebuilds_missing_main_jar_despite_cached_receipt(self):
+        code,prepared=self.prepare()
+        self.assertEqual(0,code,prepared)
+        main=self.target/project.SOURCE/"apps/knowledge-cli/build/install/ftckb/lib/knowledge-cli.jar"
+        main.unlink()
+        with patch.object(project,"kernel",side_effect=AssertionError("kernel")):
+            code,repeated=self.prepare()
+        self.assertEqual(0,code,repeated)
+        self.assertEqual("prepared",repeated["stage"])
+        self.assertTrue(main.is_file())
+        self.assertEqual(0,self.accepted(repeated)[0])
+
     def test_prepare_builds_observed_distribution_without_running_kernel(self):
         with patch.object(project,"kernel",side_effect=AssertionError("kernel")):
             code,payload=self.prepare()

@@ -85,12 +85,8 @@ def capture(project_path,mode):
     protocol=versions(config)
     source_cfg=config["source"]
     project.safe_path(root,".gitmodules")
-    metadata=git(root,"config","--no-includes","--file",".gitmodules","--get-regexp",r"^submodule\..*\.path$")
-    matches=[line.rsplit(" ",1)[0][:-5] for line in metadata.splitlines() if line.endswith(" "+project.SOURCE)]
-    require(len(matches)==1)
-    require(git(root,"config","--no-includes","--file",".gitmodules","--get",matches[0]+".url")==source_cfg["repository"])
-    links=git(root,"ls-files","--stage","--",project.SOURCE).splitlines()
-    require(len(links)==1 and links[0].split()[:3]==["160000",source_cfg["commit"],"0"])
+    project.check_module_config(git(root,*project.MODULE_QUERY),source_cfg["repository"])
+    project.check_gitlink(git(root,"ls-files","--stage","--",project.SOURCE),source_cfg["commit"])
     source=project.safe_path(root,project.SOURCE)
     require((source/".git").exists() and not (source/".git").is_symlink())
     require(Path(git(source,"rev-parse","--show-toplevel",forbidden_root=root)).resolve()==source)
@@ -374,7 +370,8 @@ def main(argv=None):
     except (WorkError,IntegrationError,ProbeError,OSError,ValueError,TypeError) as error:
         code=error.code if isinstance(error,WorkError) else "integration-invalid"
         fields=error.fields if isinstance(error,WorkError) else []
-        out["error"]={"code":code,"message":MESSAGES[code],"changedFields":fields}
+        message=str(error) if isinstance(error,project.WiringError) else MESSAGES[code]
+        out["error"]={"code":code,"message":message,"changedFields":fields}
         out["receipt"]=receipt_summary(stored,"rejected",identifier)
         if root:
             out["nextSteps"]=[next_step(root,mode)]

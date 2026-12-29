@@ -109,12 +109,8 @@ def capture(value):
     raw=path.read_bytes();config=project.load_config(root);require(raw==path.read_bytes())
     protocol=versions(config);source_cfg=config["source"]
     project.safe_path(root,".gitmodules")
-    rows=git(root,"config","--no-includes","--file",".gitmodules","--get-regexp",r"^submodule\..*\.path$")
-    matches=[line.rsplit(" ",1)[0][:-5] for line in rows.splitlines() if line.endswith(" "+project.SOURCE)]
-    require(len(matches)==1)
-    require(git(root,"config","--no-includes","--file",".gitmodules","--get",matches[0]+".url")==source_cfg["repository"])
-    entries=git(root,"ls-files","--stage","--",project.SOURCE).splitlines()
-    require(len(entries)==1 and entries[0].split()[:3]==["160000",source_cfg["commit"],"0"])
+    project.check_module_config(git(root,*project.MODULE_QUERY),source_cfg["repository"])
+    project.check_gitlink(git(root,"ls-files","--stage","--",project.SOURCE),source_cfg["commit"])
     source=project.safe_path(root,project.SOURCE)
     require((source/".git").exists() and not (source/".git").is_symlink())
     require(Path(git(source,"rev-parse","--show-toplevel",forbidden_root=root)).resolve()==source)

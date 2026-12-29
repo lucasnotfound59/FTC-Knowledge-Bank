@@ -10,7 +10,8 @@ import subprocess
 import sys
 
 from integration_contract import IntegrationError,normalize_profiles,versions
-from project import CONFIG,SOURCE,SKILL,agents_block,digest,no_duplicate_keys,safe_path,source_versions
+from project import (CONFIG,SOURCE,SKILL,MODULE_QUERY,WiringError,agents_block,can_initialize,check_gitlink,
+                     check_module_config,digest,no_duplicate_keys,safe_path,source_versions)
 
 TIMEOUT=5
 
@@ -115,6 +116,8 @@ def diagnose(project):
             return value
         except ProbeError as error:
             add(code,"failed",{"git-timeout":"Git query timed out.","git-unavailable":"Git is unavailable.","tool-unavailable":"A required tool is unavailable.","tool-unsafe":"Refusing a tool located inside the target project."}.get(str(error),"Read-only inspection found a problem."))
+        except WiringError as error:
+            add(code,"failed",str(error))
         except (OSError,ValueError,TypeError,IntegrationError):
             add(code,"failed","Read-only inspection found a problem.")
         return None
@@ -189,15 +192,11 @@ def diagnose(project):
     receipts=probe("config.receipts",receipts_check,("config.read",))
     def metadata():
         safe_path(root,".gitmodules")
-        entries=git(root,"config","--no-includes","--file",".gitmodules","--get-regexp",r"^submodule\..*\.path$")
-        matches=[line.rsplit(" ",1)[0][:-5] for line in entries.splitlines() if line.endswith(" "+SOURCE)]
-        require(len(matches)==1)
-        require(git(root,"config","--no-includes","--file",".gitmodules","--get",matches[0]+".url")==source_cfg["repository"])
+        check_module_config(git(root,*MODULE_QUERY),source_cfg["repository"])
         return True
     probe("source.metadata",metadata,("project.git-root","config.source-path","config.repository"))
     def gitlink():
-        rows=git(root,"ls-files","--stage","--",SOURCE).splitlines()
-        require(len(rows)==1 and rows[0].split()[:3]==["160000",pin,"0"])
+        check_gitlink(git(root,"ls-files","--stage","--",SOURCE),pin)
     probe("source.gitlink",gitlink,("project.git-root","config.source-path","config.commit"))
     def initialized():
         source=safe_path(root,SOURCE)
@@ -250,8 +249,19 @@ def diagnose(project):
         step("configure","Review installation with explicit actual team, season and profile choice; missing configuration requires installation, malformed configuration requires repair.")
     elif any(states[k]!="passed" for k in states if k.startswith("config.")):
         step("repair-config","Repair the reported configuration fields; preserve the intended pin and explicit context.")
-    if states["source.initialized"]!="passed" and states["source.metadata"]==states["source.gitlink"]=="passed":
-        step("initialize","Initialize the verified pinned submodule.",root,["git","submodule","update","--init","--",SOURCE])
+    if states["source.metadata"]=="failed":
+        step("review-metadata","Review .gitmodules against the configured repository and path before initializing or upgrading.")
+    if states["source.gitlink"]=="failed":
+        step("repair-gitlink",f"Compare git ls-files --stage -- {SOURCE} with git ls-tree HEAD -- {SOURCE} and source.commit. Resolve any omission or staged change in the parent repository before initializing.")
+    elif states["source.initialized"]=="failed" and states["source.metadata"]==states["source.gitlink"]=="passed":
+        try:
+            available=can_initialize(safe_path(root,SOURCE))
+        except (IntegrationError,OSError):
+            available=False
+        if available:
+            step("initialize","Initialize the verified pinned submodule.",root,["git","submodule","update","--init","--",SOURCE])
+        else:
+            step("review-source",f"Inspect {SOURCE} and preserve local files. Initialization requires an empty or missing directory without symlinks.")
     if source and all(states[k]=="passed" for k in trusted_source) and (states["cli.distribution"]!="passed" or states["cli.receipt"]!="passed"):
         step("build","Review the pinned build/toolchain, then build explicitly; doctor has not run it.",source,["gradlew.bat" if os.name=="nt" else "sh"]+([] if os.name=="nt" else ["gradlew"])+[":apps:knowledge-cli:installDist"])
         step("verify-build","After building, run the pinned installer/verify CLI acceptance workflow to establish its build receipt; do not fabricate a receipt.")

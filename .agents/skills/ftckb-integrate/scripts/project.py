@@ -136,26 +136,67 @@ def agents_block(data):
     return data[lo:hi]
 
 
+class WiringError(IntegrationError):
+    """Fixed diagnostics suitable for the redacted doctor, prepare and work envelopes."""
+
+
+MODULE_QUERY=("config","--no-includes","--null","--file",".gitmodules","--get-regexp",r"^submodule\..*\.(path|url)$")
+
+
+def source_modules(records):
+    # NUL-delimited Git output preserves spaces in names and values, and
+    # --get-regexp retains duplicates that --get would silently discard.
+    modules={}
+    for record in records.split("\0"):
+        if record:
+            key,_,value=record.partition("\n")
+            name,_,field=key.rpartition(".")
+            modules.setdefault(name,{}).setdefault(field,[]).append(value)
+    return [module for module in modules.values() if SOURCE in module.get("path",[])]
+
+
+def check_module_config(records,repository):
+    matches=source_modules(records)
+    if len(matches)!=1 or matches[0]["path"]!=[SOURCE]:
+        raise WiringError("Expected one unique FTC-KB submodule path in .gitmodules.")
+    if matches[0].get("url")!=[repository]:
+        raise WiringError("Expected one submodule URL matching the pinned project configuration.")
+
+
+def check_gitlink(index,commit):
+    # A pathspec also selects descendants. One nested gitlink at the right
+    # commit is still not the requested submodule. Never echo raw index rows.
+    rows=index.splitlines()
+    if not rows:
+        raise WiringError(f"The index is missing the gitlink for {SOURCE}. Check the parent commit and staged changes. Submodule initialization cannot create a missing gitlink.")
+    fields,_,path=rows[0].partition("\t")
+    metadata=fields.split()
+    if len(rows)!=1 or path!=SOURCE or len(metadata)!=3 or metadata[0]!="160000" or metadata[2]!="0":
+        raise WiringError(f"Expected one stage-0 gitlink (mode 160000) at {SOURCE}. Review conflicting paths or merge entries before continuing.")
+    if metadata[1]!=commit:
+        raise WiringError("The staged gitlink does not match source.commit. Review the intended pin and staged changes together before continuing.")
+
+
 def module_metadata(root,config):
     safe_path(root,".gitmodules")
     source=config["source"]
-    result=git(root,"config","--file",".gitmodules","--get-regexp",r"^submodule\..*\.path$",check=False)
-    matches=[line.rsplit(" ",1)[0][:-5] for line in result.stdout.splitlines()
-             if line.endswith(" "+SOURCE)]
-    if len(matches)!=1:
-        raise IntegrationError("Expected exactly one FTC-KB submodule in .gitmodules")
-    url=git(root,"config","--file",".gitmodules","--get",matches[0]+".url").stdout.strip()
-    if url!=source["repository"]:
-        raise IntegrationError("Submodule URL does not match the pinned project configuration")
-    entries=git(root,"ls-files","--stage","--",SOURCE).stdout.splitlines()
-    if len(entries)!=1 or entries[0].split()[:3]!=["160000",source["commit"],"0"]:
-        raise IntegrationError("Submodule gitlink in the index does not match source.commit")
+    records=git(root,*MODULE_QUERY,check=False)
+    if records.returncode:
+        raise WiringError("Cannot read the submodule registration from .gitmodules.")
+    check_module_config(records.stdout,source["repository"])
+    check_gitlink(git(root,"ls-files","--stage","--",SOURCE).stdout,source["commit"])
+
+
+def can_initialize(source):
+    return not source.exists() or (source.is_dir() and not any(source.iterdir()))
 
 
 def check_pin(root,config):
     module_metadata(root,config)
     source=safe_path(root,SOURCE)
-    if not (source/".git").exists():
+    if not safe_path(source,".git").exists():
+        if not can_initialize(source):
+            raise WiringError(f"Inspect {SOURCE} and preserve local files before initializing the submodule.")
         raise IntegrationError("Submodule is not initialized; run git submodule update --init -- tools/FTC-Knowledge-Bank")
     if Path(git(source,"rev-parse","--show-toplevel").stdout.strip()).resolve()!=source.resolve():
         raise IntegrationError("Knowledge path is not an independent Git submodule")
@@ -163,7 +204,7 @@ def check_pin(root,config):
         raise IntegrationError("Submodule HEAD does not match source.commit; do not follow main")
     if git(source,"status","--porcelain","--untracked-files=all").stdout:
         raise IntegrationError("Knowledge submodule has local changes; review them before using its pinned rules")
-    if not (source/"knowledge").is_dir():
+    if not safe_path(source,"knowledge").is_dir():
         raise IntegrationError("Knowledge directory is missing")
     if versions(config)!=source_versions(source):
         raise IntegrationError("Configured protocol versions do not match pinned source capabilities")
@@ -183,10 +224,14 @@ def check_managed(root,config):
 def validator(source):
     try:
         from jsonschema import Draft7Validator
+        from jsonschema.exceptions import SchemaError
     except ImportError as error:
         raise IntegrationError("jsonschema is required: use a Python venv and pip install 'jsonschema>=4.18,<5'") from error
-    schema=json.loads((source/"docs/kernel-contract.schema.json").read_text(encoding="utf-8"))
-    Draft7Validator.check_schema(schema)
+    schema=json.loads(safe_path(source,"docs/kernel-contract.schema.json").read_text(encoding="utf-8"))
+    try:
+        Draft7Validator.check_schema(schema)
+    except SchemaError:
+        raise WiringError("The pinned kernel JSON Schema is invalid. Review the selected source commit.") from None
     return Draft7Validator(schema)
 
 
@@ -199,7 +244,8 @@ def launcher(source,windows=None):
 def build_cli(source,commit):
     stamp=source/"apps/knowledge-cli/build/ftckb-integration-commit"
     command=launcher(source)
-    if Path(command[-1]).is_file() and stamp.is_file() and stamp.read_text().strip()==commit:
+    main=source/"apps/knowledge-cli/build/install/ftckb/lib/knowledge-cli.jar"
+    if Path(command[-1]).is_file() and main.is_file() and stamp.is_file() and stamp.read_text().strip()==commit:
         return
     wrapper=[str(source/"gradlew.bat")] if os.name=="nt" else ["sh",str(source/"gradlew")]
     result=subprocess.run(wrapper+[":apps:knowledge-cli:installDist","--console=plain"],cwd=source,
@@ -248,7 +294,7 @@ def kernel(source,config,command,root,diff=None,work_mode="normal",env=None,diag
         expected=64 if payload["error"]["code"]=="usage" else 2
     else:
         if command in ("resolve","check"):
-            if work_mode!="normal" and payload.get("workMode")!=work_mode:
+            if payload.get("workMode","normal")!=work_mode:
                 raise IntegrationError("Kernel response does not report the requested work mode")
             if (payload.get("team"),payload.get("season"))!=(config["team"],config["season"]):
                 raise IntegrationError("Kernel response does not match the configured team and season")
@@ -285,7 +331,7 @@ def main(argv=None):
             raise IntegrationError("--diff is only supported for check")
         if args.work_mode and args.command=="validate":
             raise IntegrationError("--work-mode is only supported for resolve and check")
-        if args.work_mode=="dev" and not args.diff:
+        if args.command=="check" and args.work_mode=="dev" and not args.diff:
             raise IntegrationError("--work-mode dev requires --diff FILE")
         root=project_root(args.project)
         config=load_config(root)
