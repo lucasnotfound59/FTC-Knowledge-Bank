@@ -1,136 +1,58 @@
-# Android Studio 插件（ftckb AS）设计文档
+# Android Studio 插件
 
-目标：把 `ftckb` 的会话能力装进 Android Studio 工具窗口，让队员在 IDE 里直接问/改代码，
-零终端、复用 IDE 自带 diff。插件只是壳：所有裁决、检索、编辑、校验逻辑复用核心（Agent Runtime +
-SessionRuntime），插件不复制任何业务逻辑。
+插件把知识库的询问、编辑和差异查看放在 Android Studio 的「FTC 知识库」工具窗口。它复用 CLI 的会话、规则裁决和检查逻辑。只想查阅教程或在本地执行检查时，可以直接使用[命令行](cli-agent.md)，无需配置模型。
 
-## 1. 范围（第一版，克制）
+## 安装 V1.7.0
 
-包含：
+1. 从 [GitHub Releases](https://github.com/lucasnotfound59/FTC-Knowledge-Bank/releases/tag/V1.7.0) 下载 `ftckb-as-1.7.0.zip`。保留 ZIP 格式。
+2. 在 Android Studio 打开 **Settings → Plugins → ⚙ → Install Plugin from Disk**，选择这个 ZIP，按 IDE 提示重新启动。
+3. 打开 FTC 工程，在「FTC 知识库」窗口点击最左侧的「设置」。首次使用需要主动填写队号、赛季并选择规则 profile。填写后核对状态栏中的队号、赛季、模型提供方、架构和模式。
+4. 先在询问模式下检查回答及引用。有修改需求时再切到编辑模式，确认当前 Git 分支与工作区。
 
-- 工具窗口「FTC 知识库」：中文聊天界面（问/答、引用标注、模式切换）；
-- Ask 模式（两阶段检索 + 引用校验）与 Edit 模式（事务式修改 + undo/discard），直接复用 `SessionRuntime`；
-- 仓库自动识别：取 AS 当前打开项目的根目录，`RepositoryIndex` 判定非 FTC 仓库时显示提示条；
-- Edit 结果进 **IDE 自带 diff viewer**（用 `SessionController.changes()` 的 `TextChange{path,before,after}` 构造前后版本，`DiffManager` 展示，支持逐文件切换）；
-- 设置：队伍/赛季/Provider 名称/配置文件路径（`PersistentStateComponent` 持久化到项目级配置）；
-- API key：优先环境变量；否则首次使用时弹输入框，存入 **IntelliJ PasswordSafe**（系统钥匙串加密，不落明文）。
+插件声明最低 IntelliJ 平台构建号为 252。构建和离线测试不覆盖所有 Android Studio 版本、工具窗口交互和模型服务。
 
-不包含（避免维护成本爆炸）：
+## 设置项目
 
-- 不替换 RepositoryIndex 的 PSI 深度集成（继续用我们自己的索引，与 CLI/serve 行为一致）；
-- 不做构建/Gradle 集成、Run 模式、Control Hub/ADB 部署；
-- 不做 commit/push（队员用 IDE 自带 VCS 提交；插件只 undo/discard/diff）；
-- 不做候选提取/审批 UI（`ftckb extract` 已在 CLI，后续再加）。
+| 设置 | 填写方式 |
+| --- | --- |
+| 队伍编号、赛季 | 填写实际数字队号和相邻的两个年份，例如 `2026-2027`。已有明确保存的值会继续读取。旧设置中未保存的默认值需重新确认。 |
+| 规则 Profile | 明确选择 `generic`、`simple-opmode`、`rookiebot`、`command-based` 或兼容名称 `ftclib-command`。后两者的正式代码执行 [SolversLib 政策](../knowledge/guides/setup/solverslib.md)。 |
+| Provider 名称、配置文件路径 | 名称须与[模型配置](cli-agent.md)一致，路径为空时读取 `~/.ftckb/config.yaml`。模型调用可能产生费用。 |
+| 知识库路径 | 留空使用随插件打包的知识库。如需与已接入项目保持一致，填写项目固定副本中实际的 `knowledge` 目录，并核对相同的队号、赛季和 profile。 |
 
-## 2. 模块结构
+模型凭据优先从提供方配置指定的环境变量读取，其次读取 IDE PasswordSafe。仍然缺少时会提示输入，保存方式取决于 IDE 的 PasswordSafe 设置。不要把凭据写进项目、聊天文本或共享配置。
 
-前置重构（先做，再写插件）：
+插件不会从依赖猜测架构，也不会替机器人项目安装、切换或升级固定版本。项目级接入与显式工作收据仍使用[接入工具](project-integration.md)。切换规则上下文前，请回到询问模式，先处理尚未确认的 Agent 修改。设置应用失败时保留原会话。
 
-- 新建 `modules/session-shell`（纯 kotlin("jvm") 库）：把 `SessionRuntime`、`SwapModelProvider`、
-  `AskChatSession`、`ChatStatus`、`RuntimeAskChatSession` 从 `apps/knowledge-cli` 移入（包名 `org.ftckb.session`）；
-  `apps/knowledge-cli` 改为依赖它。动机：应用模块不能被插件当库依赖，共享会话层必须是库。
-- 全部既有 406 项离线测试保持绿（测试仍挂在 knowledge-cli 下，随依赖关系自动覆盖）。
+## 查看编辑和检查结果
 
-新模块：
+- **询问模式** 会区分已批准规则、代码观察、模型推断和证据不足。回答前重新读取本次知识快照。
+- **编辑模式** 要求可读的 Git 工作树和有名字的当前分支。写入前检查本次预览补丁，硬违规会阻止写入。请在「显示差异」中逐个核对修改。
+- **工作区检查** 在写入后另查整个 Git 工作区，包括编辑前已有的改动。窗口分别显示硬违规、需要复核的 soft 及其来源。知识无效、规则冲突或仓库不可读会显示检查未完成。工作区检查失败不会撤销已经成功写入的文件。
+- **撤销、放弃** 依赖当前分支和会话历史。检测到冲突时，先核对文件再决定如何保留修改。插件不会自动提交或推送。
+- **保存会话** 将内容保存到当前用户的 `.ftckb/sessions` 目录。保存失败会显示错误。共享前请检查记录中的项目信息。
 
-```
-apps/android-studio-plugin/
-  build.gradle.kts              # org.jetbrains.intellij 插件 + 依赖 modules/{session-shell,agent-runtime,...}
-  src/main/resources/META-INF/plugin.xml
-  src/main/kotlin/org/ftckb/intellij/
-    FtckbService.kt             # ProjectService：持有 SessionRuntime、串行执行器、配置状态、密钥读取
-    FtckbSettings.kt            # PersistentStateComponent + DialogWrapper（队伍/赛季/Provider/配置路径/key）
-    FtckbToolWindow.kt          # 工具窗口 UI（聊天区/输入区/按钮/状态条）
-    FtckbDiff.kt                # DiffManager 集成（TextChange → ContentRevision）
-    FtckbProject.kt             # 项目根目录判定 + FTC 仓库检测
-```
+插件使用共享的 `SessionRuntime`。模型请求、写入前检查和恢复事务沿用 `chat` 审计入口，单看这个入口无法区分插件与命令行聊天。写入后的工作区检查在插件进程内执行，不会生成独立的 CLI 检查收据。审计范围见[管理台指南](dashboard.md)。
 
-依赖模块（全部复用核心）：`domain`、`knowledge`、`model-provider(-openai-compatible)`、
-`repository-analysis`、`tooling-git`、`agent-runtime`、`session-shell`。
+## 内置知识如何更新
 
-## 3. 关键决策
+插件从打包清单读取各个资源，以相对路径和文件内容共同确定缓存目录。内置知识存放于当前用户的 `.ftckb/cache/android-studio` 下。即使只改动同名文件中的一条规则，更新插件后也会使用新的目录。旧版本和被手动改过的缓存会保留。需要长期维护自定义规则时，应配置独立的知识库路径。
 
-1. **平台版本**：IntelliJ Gradle 插件以 Community SDK 为目标；`sinceBuild/untilBuild` 按当前
-   Android Studio 对应的 IntelliJ 版本设定（实施时确认你本机 AS 版本后锁定）。
-2. **Kotlin stdlib（已改为随插件打包）**：实测平台没有把 stdlib 暴露到编译 classpath，v1 选择随插件
-   打包 kotlin-stdlib 2.4.10（zip 内可见）。若 runIde 实测出现与 IDE 自带 stdlib 的冲突，再改
-   relocate 方案；目前设计文档以此为准。
-3. **JGit 冲突（已知风险点）**：`tooling-git` 依赖 jgit 7.7；IDE 自带的 git4idea 也用 jgit。
-   第一版选择：把我们的 jgit 版本随插件打包（插件类加载器优先），并在 README 注明已知风险；
-   若实测冲突，退路是给插件内 jgit 做 relocate，或把 branch/dirty/HEAD 检查改用 IDE VCS API。
-4. **线程模型**：模型调用永远在后台（`ProgressManager` + 单线程执行器，与 serve 相同），
-   UI 事件只提交任务、不阻塞 EDT；插件不重复实现并发控制——`SessionController` 本身 @Synchronized。
-5. **不跑 HTTP**：插件直连 `SessionRuntime`，不起本地服务器，不需要 token。
-6. **配置与密钥**：项目级 `PersistentStateComponent` 存 team/season/provider/configPath；
-   API key 只进 PasswordSafe（key 用 provider 的 apiKeyEnv 变量名），绝不写入任何文件。
+资源缺失或清单不完整时请重新核对发行包。若运行期间内置缓存发生变化，请重新打开设置确认知识来源。检查器发现空库或零条生效规则时，不会报告工作区通过。
 
-## 4. UI 草案
+## 从源码构建
 
-```
-┌ FTC 知识库 ────────────────────────────┐
-│ 状态条：队伍20827 · 2025-2026 · deepseek │ 询问 ▸ / 编辑 ▸  有改动● │
-├────────────────────────────────────────┤
-│ （对话流：用户问题 / 回答按声明类别着色、  │
-│   引用以 [RULE:R1][CODE:C1] 徽标展示）    │
-├────────────────────────────────────────┤
-│ [输入框………………………] [发送]              │
-│ [撤销] [放弃] [显示差异] [保存会话] [清空] [设置] │
-└────────────────────────────────────────┘
+在仓库根目录运行以下命令。默认使用 IntelliJ IDEA 2025.2.6.1 平台依赖。
+
+```sh
+./gradlew :apps:android-studio-plugin:test :apps:android-studio-plugin:buildPlugin
 ```
 
-- 「显示差异」在 IDE diff viewer 打开本轮 Agent 改动的 before/after（多个文件分页）；
-- 「设置」弹窗改队伍/赛季/Provider/配置路径，改参数不清空对话（与 serve 一致）；
-- 全部界面文案中文；回答内容用 `textContent` 等价方式渲染（IntelliJ 用 styled text，不注入 HTML）。
+也可以将 `IDE_HOME` 设置为已安装的 Android Studio 根目录，在 macOS 上选择应用的 `.app` 目录。下列参数只对这次构建生效。首次构建仍可能需要联网下载与该平台对应的 JetBrains 编译器工具。
 
-## 5. 验证方式（谁验证什么）
-
-我能自证的（沙箱内）：
-
-- 前置重构后 406 项离线测试全绿；
-- 插件模块 `./gradlew :apps/android-studio-plugin:buildPlugin` 编译 + 打包 zip 成功；
-- 非 UI 逻辑（配置持久化、项目判定、diff 构造）配 headless 单元测试。
-
-需要你在本机做的（我无法替代）：
-
-- `./gradlew :apps/android-studio-plugin:runIde` 启动带插件的 IDE 实例，确认工具窗口出现；
-- 打开你们的 FTC 项目：问一个问题、切编辑模式改一次、看 diff viewer、undo；
-- 首次输入 API key 后确认存入系统钥匙串（Keychain Access 可见）。
-
-插件安装：`build/distributions/ftckb-as-<version>.zip` → AS 设置 → Plugins → Install from Disk。
-
-## 6. 里程碑
-
-1. M1 前置重构：`modules/session-shell` 抽取 + 全部测试绿（无行为变化）；
-2. M2 插件骨架：gradle 插件模块 + plugin.xml + 空工具窗口可编译打包；
-3. M3 会话接通：FtckbService + 聊天 UI + 设置（Ask 先跑通）；
-4. M4 Edit + IDE diff viewer + undo/discard；
-5. M5 文档（docs/android-studio-plugin.md 使用说明 + 验收清单）+ 推送合并。
-## 7. 状态与使用（M1–M4 已交付，M5 文档即本节）
-
-当前状态：
-
-- ✅ M1 session-shell 抽取（406 项离线测试全绿）；
-- ✅ M2 插件骨架可编译打包（`buildPlugin` 通过，8.5MB zip 含全部核心模块 jar + 内置知识库）；
-- ✅ M3/M4 会话接通：Ask/Edit、undo/discard、IDE diff viewer、设置、PasswordSafe 密钥、内置知识库自动解包。
-
-构建与安装：
-
-```bash
-./gradlew :apps:android-studio-plugin:buildPlugin   # 产物 build/distributions/ftckb-as.zip
-# Android Studio: Settings → Plugins → ⚙ → Install Plugin from Disk → 选择该 zip → 重启 IDE
-# 或开发调试：./gradlew :apps:android-studio-plugin:runIde
+```sh
+./gradlew "-PlocalPlatformPath=$IDE_HOME" \
+  :apps:android-studio-plugin:test :apps:android-studio-plugin:buildPlugin
 ```
 
-首次使用（顺序）：打开 FTC 项目 → 右侧「FTC 知识库」工具窗口 → 若未配置 key 会弹输入框（存入系统钥匙串）→ 状态条显示「队伍…」即就绪。
-
-需要你在本机验证的清单（沙箱无法覆盖）：
-
-- [ ] runIde 或安装 zip 后工具窗口正常出现，无启动报错；
-- [ ] 打开 FTC 项目后状态条初始化成功（或提示仓库不可用）；
-- [ ] 问一个规则问题（Ask），回答带引用徽标；
-- [ ] 切编辑模式改一次，点「显示差异」出现 IDE diff viewer，undo 生效；
-- [ ] 首次 key 输入后，Keychain Access 里出现 `ftckb-as:<env>` 条目。
-
-已知风险（文档已声明）：插件打包自带 jgit 7.7 与 kotlin-stdlib 2.4.10，若与 IDE 自带版本冲突，
-后续方案为 relocate 或改用 IDE VCS API。
-
+产物位于 `apps/android-studio-plugin/build/distributions/ftckb-as-1.7.0.zip`。打包后应核对插件描述中的版本、`knowledge-file-list.txt` 和清单内每个文件，确认两队赛季资料和 SolversLib 规则都在包内。插件自带 Kotlin 标准库及 JGit，仍需在目标 IDE 验证加载、凭据读取、询问、编辑、差异查看和撤销。插件不执行机器人部署，软件检查也不能替代 Robot Controller、Driver Station 及真机验证。

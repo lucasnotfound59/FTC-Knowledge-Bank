@@ -5,14 +5,23 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
 import com.intellij.openapi.project.Project
+import org.ftckb.domain.RuleIdentity
 
 class FtckbSettingsState {
     var ruleProfile=""
-    var team="20827"
-    var season="2025-2026"
+    var team=""
+    var season=""
     var provider="deepseek"
     var configPath=""
     var knowledgePath=""
+
+    fun validatedProfiles():Set<String> {
+        require(RuleIdentity.isCanonicalTeam(team.trim())) { "请在设置中填写实际队号（纯数字）" }
+        require(RuleIdentity.isCanonicalSeason(season.trim())) { "请在设置中填写相邻年份的赛季（YYYY-YYYY）" }
+        require(ruleProfile.isNotBlank()) { "请在设置中明确选择规则 Profile" }
+        require(provider.isNotBlank()) { "请在设置中填写 Provider 名称" }
+        return selectedRuleProfiles(ruleProfile)
+    }
 }
 
 fun selectedRuleProfiles(value:String):Set<String> =when (val text=value.trim()) {
@@ -39,7 +48,7 @@ class FtckbSettings(private val project:Project):PersistentStateComponent<FtckbS
     }
 
     fun apply(value:FtckbSettingsState) {
-        selectedRuleProfiles(value.ruleProfile)
+        value.validatedProfiles()
         state.ruleProfile=value.ruleProfile.trim()
         state.team=value.team.trim()
         state.season=value.season.trim()

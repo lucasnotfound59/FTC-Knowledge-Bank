@@ -10,32 +10,24 @@ import java.nio.file.Path
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import org.ftckb.agent.AgentAnswer
+import org.ftckb.agent.AgentMode
 import org.ftckb.agent.AskResult
 import org.ftckb.agent.CitationValidationException
 import org.ftckb.agent.EditResult
 import org.ftckb.agent.RejectedResult
+import org.ftckb.agent.edit.EditGateException
+import org.ftckb.agent.edit.EditReport
+import org.ftckb.knowledge.KnowledgeWorkspace
 import org.ftckb.domain.RuleContext
-import org.ftckb.domain.RuleResolver
-import org.ftckb.knowledge.FileKnowledgeRepository
 import org.ftckb.session.AskChatSessionException
-import org.ftckb.standardizer.Standardizer
-import org.ftckb.model.ModelProvider
 import org.ftckb.model.ModelProviderException
-import org.ftckb.model.ProviderProfile
-import org.ftckb.model.SecretResolver
 import org.ftckb.model.openai.ProviderFactory
-import org.ftckb.repository.RepositoryIndex
 import org.ftckb.session.SessionAssemblyException
 import org.ftckb.session.SessionRuntime
 
-sealed interface AskOutcome {
-    data class Answered(val answer:AgentAnswer):AskOutcome
-    data class Failed(val code:String,val message:String):AskOutcome
-}
-
-sealed interface SubmitOutcome {
+internal sealed interface SubmitOutcome {
     data class Answered(val answer:AgentAnswer):SubmitOutcome
-    data class Edited(val summary:String,val changedPaths:List<String>):SubmitOutcome
+    data class Edited(val report:EditReport,val checks:ProjectChecks):SubmitOutcome
     data class Failed(val code:String,val message:String):SubmitOutcome
 }
 
@@ -46,141 +38,102 @@ class FtckbService(private val project:Project):Disposable {
     private val settings get() = FtckbSettings.of(project)
     @Volatile private var runtime:SessionRuntime?=null
 
-    fun initialize(state:FtckbSettingsState=settings.snapshot()):String? {
-        val root=project.basePath?.let(Path::of)
-        if (root==null) return "无法读取当前项目路径"
-        val configPath=state.configPath.ifBlank { defaultConfigPath() }
-        val knowledgePath=state.knowledgePath.ifBlank { KnowledgeResources.extractOrDefault().toString() }
-        val secretName=providerSecretEnv(configPath,state.provider)
+    private fun configure(state:FtckbSettingsState):String? {
         return try {
-            runtime=SessionRuntime(
-                Path.of(configPath),
-                { name -> resolveSecret(name) },
-                { profile,resolver -> ProviderFactory.create(profile,resolver) },
-                { Path.of(System.getProperty("user.home"),".ftckb","sessions") },
-                { index -> { paths -> index.refresh(paths) } },
-                root,Path.of(knowledgePath),state.team,state.season,state.provider,selectedRuleProfiles(state.ruleProfile)
-            )
-            null
-        } catch (failure:SessionAssemblyException) {
-            if (failure is SessionAssemblyException.MissingSecret) {
-                val secret=promptAndStoreSecret(secretName)
-                if (secret!=null) return retryWithSecret(secret,state,root,configPath,knowledgePath)
-            }
-            failure.message
-        } catch (failure:IllegalArgumentException) {
-            failure.message
-        }
-    }
-
-    fun reconfigure(state:FtckbSettingsState):String? {
-        return try {
-            val profiles=selectedRuleProfiles(state.ruleProfile)
+            val profiles=state.validatedProfiles()
+            val root=project.basePath?.let(Path::of) ?: return "无法读取当前项目路径"
+            val knowledge=if (state.knowledgePath.isBlank()) KnowledgeResources.extractOrDefault()
+                else Path.of(state.knowledgePath)
+            val snapshot=KnowledgeWorkspace(knowledge).snapshot()
+            if (!snapshot.valid || snapshot.rules.isEmpty()) return "知识库无效或没有规则，请检查设置"
             val current=runtime
             if (current==null || state.configPath.trim()!=settings.snapshot().configPath) {
                 if (current!=null &&
-                    (current.currentMode()==org.ftckb.agent.AgentMode.EDIT || current.hasEditChanges())
+                    (current.currentMode()==AgentMode.EDIT || current.hasEditChanges())
                 ) return "配置切换需要 Ask 模式且没有未处理的 Agent 改动"
-                val error=initialize(state)
-                if (error!=null) return error
-            } else {
-                current.reconfigureSettings(
-                    profiles,
-                    Path.of(state.knowledgePath.ifBlank { KnowledgeResources.extractOrDefault().toString() }),
-                    state.team,state.season,provider=state.provider
+                runtime=SessionRuntime(
+                    Path.of(state.configPath.ifBlank { defaultConfigPath() }),
+                    { name -> resolveSecret(name) ?: promptAndStoreSecret(name) },
+                    { profile,resolver -> ProviderFactory.create(profile,resolver) },
+                    { Path.of(System.getProperty("user.home"),".ftckb","sessions") },
+                    { index -> { paths -> index.refresh(paths) } },
+                    root,knowledge,state.team.trim(),state.season.trim(),state.provider.trim(),profiles
                 )
+            } else {
+                current.reconfigureSettings(profiles,knowledge,state.team.trim(),state.season.trim(),state.provider.trim())
             }
             settings.apply(state)
             null
+        } catch (failure:SessionAssemblyException) {
+            failure.message ?: "无法初始化会话"
+        } catch (failure:IllegalArgumentException) {
+            failure.message ?: "请检查项目设置"
         } catch (failure:Exception) {
-            failure.message ?: "configure failed"
+            "加载知识库或项目配置失败（${failure.javaClass.simpleName}）"
         }
     }
 
-    fun initializeAsync(onDone:(String?)->Unit) {
+    fun configureAsync(state:FtckbSettingsState=settings.snapshot(),onDone:(String?)->Unit) {
         executor.submit {
-            val error=initialize()
+            val error=configure(state)
             ApplicationManager.getApplication().invokeLater { onDone(error) }
         }
     }
 
-    fun ask(question:String,onDone:(AskOutcome)->Unit) {
-        executor.submit {
-            val active=runtime
-            val outcome=when {
-                active==null -> AskOutcome.Failed("configure","会话未初始化，请先检查设置与密钥")
-                else -> try {
-                    AskOutcome.Answered(active.session().ask(question))
-                } catch (_:ModelProviderException) {
-                    AskOutcome.Failed("provider","模型请求失败")
-                } catch (_:CitationValidationException) {
-                    AskOutcome.Failed("citation","引用校验失败")
-                } catch (_:AskChatSessionException.RepositoryRead) {
-                    AskOutcome.Failed("repository","当前项目不是可读的 FTC 仓库")
-                } catch (_:AskChatSessionException.KnowledgeRead) {
-                    AskOutcome.Failed("knowledge","知识库不可用")
-                } catch (_:Exception) {
-                    AskOutcome.Failed("internal","请求未能完成")
-                }
-            }
-            ApplicationManager.getApplication().invokeLater { onDone(outcome) }
-        }
-    }
+    fun isReady()=runtime!=null
 
-    /** Mode-aware submission: Ask answers, Edit applies a transaction and returns
-     *  the changed paths (the UI then runs the standardizer against the diff). */
-    fun submit(message:String,onDone:(SubmitOutcome)->Unit) {
+    internal fun submit(message:String,onDone:(SubmitOutcome)->Unit) {
         executor.submit {
             val active=runtime
             val outcome=when {
                 active==null -> SubmitOutcome.Failed("configure","会话未初始化，请先检查设置与密钥")
                 else -> try {
-                    when (val result=active.controller().submit(message)) {
+                    val knowledge=active.currentKnowledgeRoot()
+                    if (settings.snapshot().knowledgePath.isBlank() && KnowledgeResources.extractOrDefault()!=knowledge) {
+                        SubmitOutcome.Failed("knowledge","内置知识缓存已变化，请重新确认设置")
+                    } else when (val result=active.submit(message)) {
                         is AskResult -> SubmitOutcome.Answered(result.answer)
-                        is EditResult -> SubmitOutcome.Edited(result.report.summary,result.report.changedPaths.sorted())
+                        is EditResult -> SubmitOutcome.Edited(result.report,ProjectChecks.run(
+                            active.repositoryRoot,knowledge,RuleContext(active.team,active.season,active.ruleProfiles)
+                        ))
                         is RejectedResult -> SubmitOutcome.Failed("refused",result.message)
                     }
+                } catch (failure:EditGateException) {
+                    val notices=failure.notices.joinToString("\n") { it.describe() }
+                    SubmitOutcome.Failed(failure.code,active.redact("写入前检查未通过\n$notices"))
                 } catch (_:ModelProviderException) {
                     SubmitOutcome.Failed("provider","模型请求失败")
+                } catch (_:CitationValidationException) {
+                    SubmitOutcome.Failed("citation","引用校验失败")
+                } catch (_:AskChatSessionException.KnowledgeRead) {
+                    SubmitOutcome.Failed("knowledge","知识库不可用，请检查本次配置和裁决")
+                } catch (_:AskChatSessionException.RepositoryRead) {
+                    SubmitOutcome.Failed("repository","当前项目不是可读的 FTC 仓库")
                 } catch (_:Exception) {
-                    SubmitOutcome.Failed("internal","请求未能完成")
+                    SubmitOutcome.Failed("internal","请求未能完成，请检查项目改动")
                 }
             }
             ApplicationManager.getApplication().invokeLater { onDone(outcome) }
         }
     }
 
-    /** Runs the standardizer (ftckb check) against the current project diff and
-     *  returns human-readable violation lines (empty when clean). */
-    fun checkChanges():List<String> {
-        val root=project.basePath?.let(Path::of) ?: return listOf("无法读取当前项目路径")
-        val state=settings.snapshot()
-        val knowledgePath=state.knowledgePath.ifBlank { KnowledgeResources.extractOrDefault().toString() }
-        return try {
-            val loaded=FileKnowledgeRepository.load(Path.of(knowledgePath))
-            if (loaded.violations.isNotEmpty()) return listOf("知识库校验失败，无法执行标准检查")
-            val resolved=RuleResolver.resolve(loaded.rules,RuleContext(state.team,state.season,selectedRuleProfiles(state.ruleProfile)))
-            if (resolved.conflicts.isNotEmpty()) return listOf("规则存在冲突，无法执行标准检查")
-            val changes=Standardizer.worktreeChanges(root)
-            Standardizer.evaluate(resolved.activeRules,changes).violations
-                .sortedWith(compareBy({ it.ruleId },{ it.path.orEmpty() },{ it.line ?: 0 }))
-                .map { violation ->
-                    val location=buildString {
-                        violation.path?.let { append(" @").append(it) }
-                        violation.line?.let { append(":").append(it) }
-                    }
-                    "[${violation.check}] ${violation.ruleId}$location：${violation.detail}"
-                }
-        } catch (failure:Exception) {
-            listOf("标准检查失败：${failure.message}")
+    fun clearConversation(onDone:(String?)->Unit) {
+        executor.submit {
+            val error=runCatching { runtime?.clearConversation() }.exceptionOrNull()
+            ApplicationManager.getApplication().invokeLater {
+                onDone(if (error==null) null else "清空对话失败")
+            }
         }
     }
 
-    fun clearConversation() {
-        executor.submit { runtime?.clearConversation() }
+    fun saveSession(onDone:(String?)->Unit) {
+        executor.submit {
+            val error=sessionSave()
+            ApplicationManager.getApplication().invokeLater { onDone(error) }
+        }
     }
 
-    fun sessionSave():String? {
+    private fun sessionSave():String? {
         val active=runtime ?: return "会话未初始化"
         return try {
             active.session().save(null)
@@ -195,24 +148,25 @@ class FtckbService(private val project:Project):Disposable {
     fun statusText():String {
         val state=settings.snapshot()
         val active=runtime
-        return if (active==null) "未初始化"
+        return if (active==null) "请打开设置，确认队号、赛季和 Profile"
         else "队伍${state.team} · ${state.season} · ${state.provider} · 规则=${active.ruleProfiles.sorted().joinToString().ifEmpty { "generic" }} · 模式=${active.currentMode().name.lowercase()}"
     }
 
-    fun setModeAsk() { executor.submit { runtime?.let { it.controller().setMode(org.ftckb.agent.AgentMode.ASK) } } }
-    fun setModeEdit():String? {
-        val active=runtime ?: return "会话未初始化"
-        return try {
-            active.controller().setMode(org.ftckb.agent.AgentMode.EDIT)?.message
-        } catch (_:Exception) {
-            runCatching { active.controller().setMode(org.ftckb.agent.AgentMode.ASK) }
-            "Edit 需要可读的 Git 工作树且当前分支有名字"
+    fun setMode(mode:AgentMode,onDone:(String?)->Unit) {
+        executor.submit {
+            val active=runtime
+            val error=if (active==null) "会话未初始化" else try {
+                active.controller().setMode(mode)?.message
+            } catch (_:Exception) {
+                "无法切换模式，请检查 Git 工作区和当前分支"
+            }
+            ApplicationManager.getApplication().invokeLater { onDone(error) }
         }
     }
 
     fun undo(onDone:(String?)->Unit) { executor.submit {
         val message=runCatching {
-            val result=runtime?.controller()?.undo()
+            val result=runtime?.restore(undo=true)
             when (result) {
                 is org.ftckb.agent.RejectedResult -> result.message
                 is org.ftckb.agent.HistoryAppliedResult ->
@@ -226,7 +180,7 @@ class FtckbService(private val project:Project):Disposable {
 
     fun discard(onDone:(String?)->Unit) { executor.submit {
         val message=runCatching {
-            val result=runtime?.controller()?.discard()
+            val result=runtime?.restore(undo=false)
             when (result) {
                 is org.ftckb.agent.RejectedResult -> result.message
                 is org.ftckb.agent.HistoryAppliedResult ->
@@ -245,24 +199,6 @@ class FtckbService(private val project:Project):Disposable {
         return change.before to change.after
     }
 
-    private fun retryWithSecret(secret:String,state:FtckbSettingsState,root:Path,configPath:String,knowledgePath:String):String? {
-        return try {
-            runtime=SessionRuntime(
-                Path.of(configPath),
-                { name -> System.getenv(name)?.takeIf(String::isNotBlank) ?: secret },
-                { profile,resolver -> ProviderFactory.create(profile,resolver) },
-                { Path.of(System.getProperty("user.home"),".ftckb","sessions") },
-                { index -> { paths -> index.refresh(paths) } },
-                root,Path.of(knowledgePath),state.team,state.season,state.provider,selectedRuleProfiles(state.ruleProfile)
-            )
-            null
-        } catch (failure:SessionAssemblyException) {
-            failure.message
-        } catch (failure:IllegalArgumentException) {
-            failure.message
-        }
-    }
-
     private fun resolveSecret(name:String):String? {
         System.getenv(name)?.takeIf(String::isNotBlank)?.let { return it }
         PasswordSafe.instance.getPassword(credentialAttributes(name))?.takeIf(String::isNotBlank)?.let { return it }
@@ -273,18 +209,12 @@ class FtckbService(private val project:Project):Disposable {
         var value:String?=null
         ApplicationManager.getApplication().invokeAndWait {
             value=Messages.showPasswordDialog(
-                project,"请输入 API key（存储到系统钥匙串，不写入任何文件）：$name","FTC 知识库 API Key",null
+                project,"请输入 $name，密钥交由 IDE PasswordSafe 管理。","FTC 知识库 API Key",null
             )
-            value?.takeIf(String::isNotBlank)?.let { PasswordSafe.instance.setPassword(credentialAttributes(name),it) }
         }
-        return value?.takeIf(String::isNotBlank)
-    }
-
-    private fun providerSecretEnv(configPath:String,provider:String):String {
-        return runCatching {
-            val config=org.ftckb.model.ProviderConfigLoader.decode(java.nio.file.Files.readString(Path.of(configPath)))
-            config.profile(provider).apiKeyEnv
-        }.getOrDefault(provider.uppercase()+"_API_KEY")
+        return value?.takeIf(String::isNotBlank)?.also {
+            PasswordSafe.instance.setPassword(credentialAttributes(name),it)
+        }
     }
 
     private fun defaultConfigPath():String=Path.of(System.getProperty("user.home"),".ftckb","config.yaml").toString()

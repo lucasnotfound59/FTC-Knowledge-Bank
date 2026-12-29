@@ -2,7 +2,6 @@ package org.ftckb.intellij
 
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
 import com.intellij.ui.content.ContentFactory
@@ -17,6 +16,7 @@ import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JScrollPane
 import javax.swing.JTextArea
+import org.ftckb.agent.AgentMode
 
 class FtckbToolWindowFactory:ToolWindowFactory {
     override fun createToolWindowContent(project:Project,toolWindow:ToolWindow) {
@@ -35,15 +35,17 @@ class FtckbToolWindow(private val project:Project,toolWindow:ToolWindow):JPanel(
         border=BorderFactory.createEmptyBorder()
     }
     private val input=JTextArea(3,40).apply { lineWrap=true; wrapStyleWord=true }
-    private val send=JButton("发送")
+    private val send=JButton("发送").apply { isEnabled=false }
 
     init {
         status.border=BorderFactory.createEmptyBorder(4,8,4,8)
 
         val toolbar=JPanel().apply { layout=BoxLayout(this,BoxLayout.X_AXIS); border=BorderFactory.createEmptyBorder(0,8,6,8) }
-        toolbar.add(button("询问模式") { service.setModeAsk(); refreshStatus() })
+        toolbar.add(button("设置") { openSettings() })
         toolbar.add(Box.createHorizontalStrut(4))
-        toolbar.add(button("编辑模式") { switchToEdit() })
+        toolbar.add(button("询问模式") { switchMode(AgentMode.ASK) })
+        toolbar.add(Box.createHorizontalStrut(4))
+        toolbar.add(button("编辑模式") { switchMode(AgentMode.EDIT) })
         toolbar.add(Box.createHorizontalStrut(4))
         toolbar.add(button("撤销") { service.undo { error -> afterHistory(error,"撤销完成") } })
         toolbar.add(Box.createHorizontalStrut(4))
@@ -53,13 +55,22 @@ class FtckbToolWindow(private val project:Project,toolWindow:ToolWindow):JPanel(
         toolbar.add(Box.createHorizontalStrut(4))
         toolbar.add(button("保存会话") { saveSession() })
         toolbar.add(Box.createHorizontalStrut(4))
-        toolbar.add(button("清空对话") { service.clearConversation(); messages.removeAll(); refreshStatus() })
-        toolbar.add(Box.createHorizontalStrut(4))
-        toolbar.add(button("设置") { openSettings() })
+        toolbar.add(button("清空对话") {
+            service.clearConversation { error ->
+                if (error==null) {
+                    messages.removeAll()
+                    messages.revalidate()
+                    messages.repaint()
+                } else append("错误",error,true)
+                refreshStatus()
+            }
+        })
 
         val north=JPanel().apply { layout=BoxLayout(this,BoxLayout.Y_AXIS) }
         north.add(status)
-        north.add(toolbar)
+        north.add(JScrollPane(toolbar,JScrollPane.VERTICAL_SCROLLBAR_NEVER,JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED).apply {
+            border=BorderFactory.createEmptyBorder()
+        })
         add(north,BorderLayout.NORTH)
         add(scroll,BorderLayout.CENTER)
 
@@ -78,11 +89,7 @@ class FtckbToolWindow(private val project:Project,toolWindow:ToolWindow):JPanel(
             }
         })
         minimumSize=Dimension(320,200)
-        service.initializeAsync { error ->
-            if (error!=null) append("错误",error,true)
-            refreshStatus()
-        }
-        refreshStatus()
+        configure(service.settingsSnapshot())
     }
 
     private fun button(label:String,action:()->Unit):JButton=JButton(label).apply {
@@ -91,7 +98,7 @@ class FtckbToolWindow(private val project:Project,toolWindow:ToolWindow):JPanel(
 
     private fun submit() {
         val question=input.text.trim()
-        if (question.isEmpty()) return
+        if (!send.isEnabled || question.isEmpty()) return
         input.text=""
         append("你",question)
         send.isEnabled=false
@@ -100,10 +107,23 @@ class FtckbToolWindow(private val project:Project,toolWindow:ToolWindow):JPanel(
             when (outcome) {
                 is SubmitOutcome.Answered -> appendAnswer(outcome.answer)
                 is SubmitOutcome.Edited -> {
-                    append("助手","已完成修改："+outcome.summary+"\n文件："+outcome.changedPaths.joinToString(", "))
-                    val violations=service.checkChanges()
-                    if (violations.isEmpty()) append("助手","标准检查：通过")
-                    else violations.forEach { append("标准检查",it,true) }
+                    val report=outcome.report
+                    append("助手","已完成修改："+report.summary+"\n文件："+report.changedPaths.sorted().joinToString(", "))
+                    report.warnings.forEach { append("修改提醒",it,true) }
+                    val checks=outcome.checks
+                    val hard=checks.notices.count { it.kind=="hard" }
+                    val soft=checks.notices.count { it.kind=="soft" }
+                    if (checks.error!=null) append("工作区检查未完成",checks.error,true)
+                    else append("工作区检查","硬违规 $hard 项，需复核 $soft 项。",hard>0)
+                    val notices=(report.gateNotices+checks.notices).distinct()
+                    for (notice in notices) {
+                        val scope=when {
+                            notice !in checks.notices -> "本次写入前"
+                            notice !in report.gateNotices -> "工作区"
+                            else -> "本次写入前与工作区"
+                        }
+                        append(scope,notice.describe(),notice.kind=="hard")
+                    }
                 }
                 is SubmitOutcome.Failed -> append("错误","[${outcome.code}] ${outcome.message}",true)
             }
@@ -152,10 +172,11 @@ class FtckbToolWindow(private val project:Project,toolWindow:ToolWindow):JPanel(
         }
     }
 
-    private fun switchToEdit() {
-        val refusal=service.setModeEdit()
-        if (refusal!=null) append("错误",refusal,true)
-        refreshStatus()
+    private fun switchMode(mode:AgentMode) {
+        service.setMode(mode) { refusal ->
+            if (refusal!=null) append("错误",refusal,true)
+            refreshStatus()
+        }
     }
 
     private fun afterHistory(error:String?,success:String) {
@@ -185,28 +206,22 @@ class FtckbToolWindow(private val project:Project,toolWindow:ToolWindow):JPanel(
     }
 
     private fun saveSession() {
-        executorSave { error ->
-            ApplicationManager.getApplication().invokeLater {
-                if (error==null) append("助手","会话已保存。") else append("错误",error,true)
-            }
+        service.saveSession { error ->
+            if (error==null) append("助手","会话已保存。") else append("错误",error,true)
         }
     }
 
-    private fun executorSave(onDone:(String?)->Unit) {
-        java.util.concurrent.Executors.newSingleThreadExecutor().submit {
-            val error=runCatching { service.sessionSave() }.exceptionOrNull()?.message ?: null
-            onDone(error)
+    private fun configure(state:FtckbSettingsState) {
+        send.isEnabled=false
+        service.configureAsync(state) { error ->
+            if (error!=null) append("设置",if (service.isReady()) "未切换，仍使用原设置。$error" else error,true)
+            send.isEnabled=service.isReady()
+            refreshStatus()
         }
     }
 
     private fun openSettings() {
-        val state=service.settingsSnapshot()
-        val dialog=FtckbSettingsDialog(project,state) {
-            val error=service.reconfigure(it)
-            if (error!=null) append("错误",error,true)
-            refreshStatus()
-        }
-        dialog.show()
+        FtckbSettingsDialog(project,service.settingsSnapshot(),::configure).show()
     }
 
     private fun refreshStatus() {
