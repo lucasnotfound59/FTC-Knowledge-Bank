@@ -1,6 +1,6 @@
 # FTC Agent 命令行客户端（ftckb）
 
-本文档描述 ftckb 命令行的安装、配置、命令与安全边界。它是 apps/knowledge-cli 的正式使用文档；只记录当前已验证的能力。当前版本轴为仓库 V0.9.0、CLI 2.1.0、YAML v4、kernel JSON v2、项目接入协议 v2；知识总数为 52（46 已批准 + 6 候选）。
+本文档描述 ftckb 命令行的安装、配置、命令与安全边界。它是 apps/knowledge-cli 的正式使用文档；只记录当前已验证的能力。当前版本轴为仓库 V1.7.0、CLI 2.2.0、YAML v4、kernel JSON v2、项目接入协议 v2；知识总数为 84（52 已批准 + 32 候选）。
 
 ## 安装
 
@@ -126,11 +126,14 @@ ftckb extract --repo /path/to/FtcRobotController --team 20827 --provider deepsee
 # 默认候选简表（保留原输出）
 ftckb candidates knowledge [--json]
 
-# 完整只读审阅卡片；--id 只在 --details 模式使用
+# 完整只读审阅卡片
 ftckb candidates knowledge --details
 ftckb candidates knowledge --details --id global.hardware-access-candidate --json
 
-# 审批 / 驳回（ApprovalPolicy 强校验角色与队伍）
+# 只读试跑，示例仅检查仓库提供的合成补丁
+ftckb candidates knowledge --preview --team 20827 --season 2026-2027 --profile command-based --diff fixtures/candidates/feed-20827.patch --json
+
+# 审批 / 驳回时可用 --expected-version 核对刚刚审阅过的知识快照
 ftckb approve knowledge --id team-20827.some-topic --approver NAME \
              --role team_software_lead --team 20827
 ftckb reject knowledge --id team-20827.some-topic --approver NAME \
@@ -139,12 +142,12 @@ ftckb reject knowledge --id team-20827.some-topic --approver NAME \
 
 - 提取的每条 evidence 由主机校验：文件必须在索引内、symbol 真实出现在非注释行、line 存在且非空、commit 用仓库 HEAD。
 - 主机侧负例守卫：topic 与既有规则重复 → 跳过；单点证据 → confidence 降为 low 并标记 `# needs-stronger-evidence`；提示词禁止一次性修补、注释代码、遗留工件与依赖版本。
-- 审批 = 外科式 YAML 编辑（只改目标规则块的 status 并插入 approval 块），先写临时文件、校验通过才替换原文件；失败时原文件不动。
+- 试跑返回独立的 `ftckb-candidate-preview` v1，只比较单条候选与当前规则，不触发审批。批准或拒绝时可传 `--expected-version SHA256`，防止审阅后 YAML 变化。CLI 与管理台共用全库校验、版本锁和原子写入。
 - 授权：official/shared 规则只能 `overall_software_lead` 审批；team 规则只能该队 `team_software_lead` 审批。
 - AI 规则工作使用确定性 CLI，不依赖 Dashboard；人需要查看规则或已有审计时再按[新手入口](getting-started.md)打开。`candidates --details` 仅导出候选，不执行 resolve、不批准、不核验证据真伪，也不向审计 events/reviews 写记录。
 - 详细卡片包含完整规则语义字段、声明的 teams/seasons/profiles、evidence、checks、reviewTriggers、checkMode，以及同一次快照的知识根路径、version 和来源文件 path/fileDigest。空 teams/seasons 表示该维度不限制；空 profiles 表示无架构要求，非空 profiles 是全部要求，导出不展开继承或判断项目适用性。checkMode 仅描述该规则若获批并生效后的检查形式。
 - 详细 JSON 使用 `format:"ftckb-candidate-review"`、`formatVersion:1`，独立于 kernel 的 `schemaVersion:2`；只有 `--details --json` 的失败也保证为此 JSON 格式。默认简表 JSON 保持 `schemaVersion:1`，其旧错误路径仍输出文本，不能当成 kernel 契约。
-- 来源只取自同一快照，source 为 null 表示无法安全定位单条来源，仍可查看完整语义；不会猜路径或导出 ruleYaml、YAML 注释与排版。详细模式使用 KnowledgeWorkspace 的路径安全策略，拒绝 symbolic link；旧简表的读取行为不变。最终 UTF-8 stdout（含换行）上限 1 MiB，超限报 output-too-large，可用 --id 缩小范围；不截断卡片，也不声称限制输入大小、内存或时间。
+- 来源只取自同一快照，source 为 null 表示无法安全定位单条来源，仍可查看完整语义；不会猜路径或导出 ruleYaml、YAML 注释与排版。详细模式使用 KnowledgeWorkspace 的路径安全策略，拒绝 symbolic link；旧简表使用内核读取器。最终 UTF-8 stdout（含换行）上限 1 MiB，超限报 output-too-large，可用 --id 缩小范围；不截断卡片，也不声称限制输入大小、内存或时间。
 - 卡片不是审批凭据。真实审批仍需使用者明确批准最终正文及范围，并提供姓名、角色声明；导出后文件变更须重新导出、重审并做当前预览。使用现有审批命令或 Dashboard preview/apply，不从导出推断身份、批准或当前生效。
 - 完整设计见 [docs/candidate-extraction.md](candidate-extraction.md)。
 ## 机器接口（供外部 Agent 使用）
@@ -163,9 +166,9 @@ ftckb check /path/to/FtcRobotController --knowledge knowledge --team 20827 --sea
 - resolve 返回 team、season、规范化后的 `profiles`、activeRules、excludedRules、overriddenRules、conflicts。active 规则含 id/topic/title/instruction/rationale/status/authority/policyLevel/applicability/evidence/checks/reviewTriggers；applicability 含 teams/seasons/profiles。
 - `excludedRules` 元素为 ruleId/reasons，完整记录 profile/season/status/team 不匹配；`overriddenRules` 元素为 ruleId/topic/winnerIds/effectiveLevel，解释适用但被更高层级覆盖的规则。
 - v2 冲突元素为 topic/effectiveLevel/ruleIds/authorities，authorities 是规则 ID 到来源的映射。同主题最高有效层级并列即冲突，该主题没有 active 胜者；resolve 此时 ok=false、退出 2，仍返回其他主题的 activeRules 和排除/覆盖解释，不使用 error 字段。
-- check 完成时返回 team/season/profiles/ok/violations/soft；硬违规退出 1，soft 不导致失败。无 checks/无 `reviewTriggers` 是无条件 soft；无 checks/有 trigger 是**条件式 soft**，仅在路径和新增行模式匹配时进入 soft；有 checks 才是硬检查。当前 **5 条生效规则带硬检查**，其中跨赛季 `global.test-utility-layout` 阻止确定的错误 TeamCode 路径和 JUnit 新增：机器人侧 OpMode 在 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tests/`，可复用工具在 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/`。完整 Agent instruction 仍负责无法仅靠路径确定的 tests/utils 分类。目标 TeamCode 的 JUnit、`src/test`、`src/androidTest` 违规退出 1；Knowledge Bank 自身 Kotlin/CLI JUnit 测试不受此限制。`official.keep-customizations-in-teamcode` 的 hard 保护只剩 `build.common.gradle`；`global.vendor-documented-build-dependencies` 对任何触及 `build.dependencies.gradle` 的 diff 输出一条条件式 soft，要求 Agent 用第一方厂商文档/固定 commit、精确依赖版本和 diff 逐项对应核对证据，但规则引擎不联网鉴别来源，也不验证证据真伪，soft 不是自动放行。Limelight validity/freshness 的条件式 soft 命中后，若无其他硬违规仍为退出码 0；这些 soft 都只请求人工/模型复核，不证明违规或真机验证，**Agent 必须向用户报告**。不要把 resolve 的排除/覆盖字段误认为 check 输出字段。
+- check 完成时返回 team/season/profiles/ok/violations/soft；硬违规退出 1，soft 不导致失败。无 checks/无 `reviewTriggers` 是无条件 soft；无 checks/有 trigger 是**条件式 soft**，仅在路径和新增行模式匹配时进入 soft；有 checks 才是硬检查。2025-2026 赛季 command-based 正式代码有 **6 条生效规则带硬检查**，generic 有 5 条。2026-2027 赛季分别为 4 条和 3 条，其中跨赛季 `global.test-utility-layout` 阻止确定的错误 TeamCode 路径和 JUnit 新增：机器人侧 OpMode 在 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tests/`，可复用工具在 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/`。完整 Agent instruction 仍负责无法仅靠路径确定的 tests/utils 分类。目标 TeamCode 的 JUnit、`src/test`、`src/androidTest` 违规退出 1；Knowledge Bank 自身 Kotlin/CLI JUnit 测试不受此限制。`official.keep-customizations-in-teamcode` 的 hard 保护只剩 `build.common.gradle`；`global.vendor-documented-build-dependencies` 对任何触及 `build.dependencies.gradle` 的 diff 输出一条条件式 soft，要求 Agent 用第一方厂商文档/固定 commit、精确依赖版本和 diff 逐项对应核对证据，但规则引擎不联网鉴别来源，也不验证证据真伪，soft 不是自动放行。Limelight validity/freshness 的条件式 soft 命中后，若无其他硬违规仍为退出码 0；这些 soft 都只请求人工/模型复核，不证明违规或真机验证，**Agent 必须向用户报告**。不要把 resolve 的排除/覆盖字段误认为 check 输出字段。
 - `resolve`/`check` 还接受逐任务临时的 `--work-mode normal|test|dev`，省略等同 `normal`，不写入项目配置，也不改变 team/season/profile。默认输出、排序与退出码字节级不变；显式 test/dev 的 JSON 顶层增加 `workMode` 字段（kernel schemaVersion 仍为 2）。
-  - `test`：只有用户明确指定当前是测试代码时才使用。`global.command-responsibilities` 与 `shared.ftclib-command-candidate` 进入 excludedRules（原因 `work-mode-test`），其余规则与硬检查（含 `global.test-utility-layout` 的 tests/utils 和 JUnit 拦截）全部继续生效；测试代码优先实现测试目的，不要求先提交编码 plan。
+  - `test`：只有用户明确指定当前是测试代码时才使用。`global.command-responsibilities`、`shared.ftclib-command-candidate`、`global.solverslib-production-runtime` 与 `global.solverslib-production-imports` 进入 excludedRules（原因 `work-mode-test`），其余规则与硬检查（含 `global.test-utility-layout` 的 tests/utils 和 JUnit 拦截）全部继续生效；测试代码优先实现测试目的，不要求先提交编码 plan。
   - `dev`：只有用户明确指定当前是 dev 代码时才使用，且 `check` 必须同时给出本次改动的 `--diff FILE`（否则 usage/64）。每个 hard 命中转为带 ruleId/check/path/line/detail 的 soft，`violations` 为空、退出 0，原有 soft 保留；Agent 必须逐项向用户报告这些降级提醒，用户可明确忽略。无效知识、同层级冲突、错误 profile 和坏补丁仍退 2/64，不伪装成通过；dev 不表示符合正式规则或真机验证。
   - 禁止按文件名、路径、分支、依赖或代码外观推断模式。
 - 输出确定性：activeRules 按 id，excludedRules/overriddenRules 按 ruleId，conflicts 按 topic 排序，profiles 等集合规范化并排序，evidence/checks 保留声明顺序；同知识、上下文、work mode 及 diff 得到相同输出。

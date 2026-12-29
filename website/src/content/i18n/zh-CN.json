@@ -1,0 +1,7 @@
+{
+  "heading.anchorLabel": "跳到「{{title}}」",
+  "pagefind.search_label": "搜索教程、队号或规则 ID",
+  "pagefind.zero_results": "未找到「[SEARCH_TERM]」的相关内容",
+  "pagefind.one_result": "找到 1 条与「[SEARCH_TERM]」相关的结果",
+  "pagefind.many_results": "找到 [COUNT] 条与「[SEARCH_TERM]」相关的结果"
+}

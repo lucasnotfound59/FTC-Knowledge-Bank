@@ -2,34 +2,40 @@
 
 本文记录项目任务与长期方向。它是路线草案，不表示对应功能已经实现，也不构成固定发布日期。
 
+## V1.7.0
+
+- [x] 用 20827 和 16093 的固定提交核对 BIOBUZZ 经验，保留候选的审批边界。
+- [x] 支持逐条候选在指定补丁上的只读试跑。[操作说明](docs/candidate-extraction.md)
+- [x] 统一命令行和管理台的审批写入边界，修正跨目录匹配和项目诊断。
+
 ## 项目级接入与规则误报治理
 
 - [x] 提供上游安装 Skill、固定 commit 的 submodule、project.yaml 和目标运行时 Skill；不自动 commit/push，不切换用户分支。
 - [x] 安装器支持 dry-run、重复执行、保留 AGENTS 原文、冲突拒绝与构建失败重试。
 - [x] 补齐 check JSON Schema；覆盖 staged/unstaged/untracked、删除与重命名。
 - [x] 完成本地接入验收：核心/CLI Kotlin、Python Git 场景、真实固定源码构建与 CLI、schema、Skill 校验；平台边界见接入文档。
-- [ ] 发布明确 tag（不能把旧 README V0.1.1 当作 tag）；代码提交与推送已获用户单独授权，tag 不随本次推送自动创建。
+- [x] 用明确版本标注接入入口，发布记录以 GitHub Releases 的 tag 和提交为准。
 - [ ] 在 Windows 原生环境验证完整安装/构建/升级；命令构造测试不算实机验证。
 - [x] V0.5.0：将 Limelight validity/freshness 迁移为 `reviewTriggers` 驱动的条件式 soft；无关 Java 不产生 Limelight soft，触发项保持退出码 0 并由 Agent 向用户报告。
 - [ ] 维护者可选配置 PR diff CI 与受保护合并门禁；Skill 自身不保证所有 Agent 自动遵循。
 
 ## 已确认设计：规则适用范围与优先级 v2
 
-设计已确认，第一项 domain 模型与校验已实现，其余闭环工作仍待完成。实施计划：[规则内核 v2](docs/superpowers/plans/2026-09-08-rule-kernel-v2.md)、[安装进度与超时](docs/superpowers/plans/2026-09-08-integration-progress-timeouts.md)。
+内核已支持版本化裁决与显式 profile。实施计划：[规则内核 v2](docs/superpowers/plans/2026-09-08-rule-kernel-v2.md)、[安装进度与超时](docs/superpowers/plans/2026-09-08-integration-progress-timeouts.md)。
 
 - [x] 添加不可变层级／profile 模型、显式通用选择和范围校验；domain 33 项测试及独立审查已通过（2026-09-08）。
 - [ ] 新规则显式声明赛季范围；支持本赛季限定和明确不限赛季，旧规则不批量清空 seasons。
-- [ ] 实现官方 > 明确全局 > 本地 > 普通共享的确定性优先级及排除／覆盖解释，保留审批职责。
-- [ ] 增加项目 profile，解决 RookieBot 与 FTCLib 架构适用冲突，所有消费入口使用同一上下文。
+- [x] 实现官方 > 明确全局 > 本地 > 普通共享的确定性优先级及排除／覆盖解释，保留审批职责。
+- [x] 增加项目 profile，解决 RookieBot 与 FTCLib 架构适用冲突，所有消费入口使用同一上下文。
 - [x] 以带位置和检测边界的人工复核替代 Limelight 硬正则；V0.5.0 的条件式 soft 保留已审批规则并报告命中。
 - [x] 发布 YAML v4、kernel JSON v2 与项目接入协议 v2。
 - [ ] 继续验证旧固定版本不自动升级，以及未来版本的真实端到端升级流程。
 - [ ] 在现有 Git 联网安装中添加阶段进度、每操作超时、子进程清理及失败恢复说明；这不是 Agent 联网检索功能。
 - [x] V0.6.0：发布 `global.test-utility-layout` 跨赛季硬规则；目标 TeamCode 的机器人侧 OpMode 使用 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tests/`，工具使用 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/`，并禁止确定的错误路径/JUnit 新增。
 - [x] V0.7.0：`official.keep-customizations-in-teamcode` 的 hard 保护收窄到 `build.common.gradle`；新增跨赛季 `global.vendor-documented-build-dependencies` 条件式 soft，要求第一方厂商文档/固定 commit、精确依赖版本与 diff 逐项对应，规则引擎不联网验证证据真伪。Pedro Pathing 3 安装证据已入库，完整 Pedro 3 API 教程迁移仍未实现。
-- [x] V0.8.0：`resolve`/`check` 增加逐任务临时 `--work-mode normal|test|dev`（省略即 normal，默认 JSON/退出码字节兼容）。test 仅把 `global.command-responsibilities` 与 `shared.ftclib-command-candidate` 移入 excludedRules（原因 `work-mode-test`），命令安全与测试目录/JUnit 硬检查继续生效，用户指定的测试代码不需要先提交编码 plan；dev 的 check 必须给 `--diff FILE`，把每个 hard 命中连同位置转为 soft 并退 0，原有 soft 保留且必须逐项报告。显式 test/dev JSON 增加 `workMode`，kernel JSON v2、YAML v4 与项目接入协议 v2 不变；项目适配器透传模式且不写回配置。
+- [x] V0.8.0：`resolve`/`check` 增加逐任务临时 `--work-mode normal|test|dev`（省略即 normal，默认 JSON/退出码字节兼容）。test 仅把 `global.command-responsibilities`、`shared.ftclib-command-candidate`、`global.solverslib-production-runtime` 与 `global.solverslib-production-imports` 移入 excludedRules（原因 `work-mode-test`），命令安全与测试目录/JUnit 硬检查继续生效，用户指定的测试代码不需要先提交编码 plan；dev 的 check 必须给 `--diff FILE`，把每个 hard 命中连同位置转为 soft 并退 0，原有 soft 保留且必须逐项报告。显式 test/dev JSON 增加 `workMode`，kernel JSON v2、YAML v4 与项目接入协议 v2 不变；项目适配器透传模式且不写回配置。
 - [x] V0.9.0：现行 Pedro 教程、SafePedroAuto、隔离编译 fixture 和验收测试迁移到 Pedro Pathing 3.0.0 / FTC SDK 11.2.1；旧 Pedro 2.1.2 来源只作为明确标注的历史材料保留。软件编译不等于部署或实机通过。
-- [ ] 按 README 的 V0.9.0 基线和 feat／patch／大更新约定管理后续版本，Git tag／Release 发布另行确认。
+- [ ] 按 README 的 V1.7.0 基线和 feat／patch／大更新约定管理后续版本，每次发布核对 CLI、知识和接入协议版本。
 
 ## MVP：队内代码 Agent 闭环
 
@@ -48,7 +54,7 @@
 - [x] 稳定机器接口：`ftckb validate/resolve --json`（schemaVersion=2、确定性排序、统一 JSON 错误形状），供外部 Agent 把知识库当确定性“策略裁决器”调用（契约文档 `docs/kernel-contract.md`）；
 - [x] 本地网页会话 `ftckb serve`：127.0.0.1 单会话中文界面，随机端口 + 一次性 token，页内改参数保留对话历史，API key 只进内存；
 - [x] 固定场景质量评估 `ftckb eval`（5 个场景、逐条 PASS/FAIL）；离线脚本化全绿，线上 deepseek-v4-pro 连续多轮 5/5（预算提升 + 检索兜底 + 提示词加固后稳定）；
-- [x] 规范器 `ftckb check`：对 diff 做确定性执法（path 看触及路径，regex 看新增行）；当前 5 条生效规则带硬检查，含跨赛季 `global.test-utility-layout` 对错误 TeamCode 路径/JUnit 新增的 exit 1 拦截；完整 Agent instruction 仍负责 tests/utils 的语义分类。无 checks/无 trigger 为无条件 soft，Limelight validity/freshness 与 V0.7.0 `global.vendor-documented-build-dependencies` 的 `reviewTriggers` 为条件式 soft，命中不阻塞（退出码 0）但 Agent 必须向用户报告；AS 插件 Edit 后自动检查；CI 门禁 `scripts/check-gate.sh`；
+- [x] 规范器 `ftckb check`：对 diff 做确定性执法（path 看触及路径，regex 看新增行）；当前最多 6 条生效规则带硬检查，含跨赛季 `global.test-utility-layout` 对错误 TeamCode 路径/JUnit 新增的 exit 1 拦截；完整 Agent instruction 仍负责 tests/utils 的语义分类。无 checks/无 trigger 为无条件 soft，Limelight validity/freshness 与 V0.7.0 `global.vendor-documented-build-dependencies` 的 `reviewTriggers` 为条件式 soft，命中不阻塞（退出码 0）但 Agent 必须向用户报告；AS 插件 Edit 后自动检查；CI 门禁 `scripts/check-gate.sh`；
 - [x] 建立测试样例，验证 Agent 不会把遗留代码、重复依赖或单次写法误判为正式规范（`ExtractAcceptanceTest` 覆盖：提示词禁令契约、注释符号证据丢弃、话题重复跳过、单点证据降级）；
 - [ ] 制作 Android Studio 插件的最小交互界面；
 

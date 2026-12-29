@@ -1,6 +1,6 @@
 # 知识目录与规则字段
 
-当前发布为 V0.9.0：CLI 2.1.0、YAML v4、kernel JSON v2、项目接入协议 v2；知识总数为 65（46 已批准 + 19 候选）。
+当前发布为 V1.7.0：CLI 2.2.0、YAML v4、kernel JSON v2、项目接入协议 v2；知识总数为 84（52 已批准 + 32 候选）。
 
 CLI 会递归读取知识根目录中扩展名为小写 `.yaml` 或 `.yml` 的文件。当前约定布局如下：
 
@@ -9,11 +9,12 @@ CLI 会递归读取知识根目录中扩展名为小写 `.yaml` 或 `.yml` 的�
 | `knowledge/global/team-coding-standards.yaml` | 经审批的全局工程规范，仍受赛季/profile 限制 |
 | `knowledge/official/rules.yaml` | FIRST 官方约束 |
 | `knowledge/shared/rules.yaml` | 跨队共享规则与候选规则 |
+| `knowledge/global/solverslib-production.yaml`、`knowledge/shared/solverslib.yaml` | 正式命令运行时、依赖与调度复核 |
 | `knowledge/shared/setup/` | Android Studio、FTC SDK 与第三方依赖共享规则 |
 | `knowledge/shared/tools/` | Pedro、goBILDA 与 Limelight 工具共享规则 |
 | `knowledge/shared/practices/` | 有固定代码来源、明确适用范围与审批记录的项目实践规则 |
 | `knowledge/guides/` | 面向队员的中文教程；不会被规则加载器解析 |
-| `knowledge/teams/<team>/rules.yaml` | 队号专属规则与候选规则 |
+| `knowledge/teams/<team>/biobuzz-2026-2027.yaml` | 队号专属规则与候选规则 |
 | `knowledge/schema/examples/rule-example.yaml.example` | schema v1 Git 证据示例；扩展名不会被递归加载 |
 | `knowledge/schema/examples/web-rule-example.yaml.example` | schema v2 网页证据示例；扩展名不会被递归加载 |
 

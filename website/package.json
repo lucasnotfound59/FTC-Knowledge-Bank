@@ -5,11 +5,15 @@
   "scripts": {
     "content": "node scripts/content.mjs",
     "dev": "npm run content && astro dev --host 127.0.0.1",
-    "build": "npm run content && astro build",
+    "build": "npm run content && astro build && npm test",
+    "test": "node --test tests/site.test.mjs",
     "preview": "astro preview --host 127.0.0.1"
   },
   "dependencies": {
     "@astrojs/starlight": "0.42.0",
     "astro": "^7.2.10"
+  },
+  "devDependencies": {
+    "ultrahtml": "1.7.0"
   }
 }

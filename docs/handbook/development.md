@@ -14,6 +14,7 @@
 | modules/agent-runtime | 会话、检索、引用校验和 Ask/Edit 编排 |
 | modules/tooling-git | Diff 与受保护的本地提交 |
 | modules/standardizer | 确定性 diff 检查 |
+| modules/audit | 本地调用审计、快照与逐条复核记录 |
 | modules/session-shell | CLI 与网页会话交互支持 |
 | apps/knowledge-cli | ftckb 命令行入口 |
 | apps/android-studio-plugin | Android Studio 客户端 |
@@ -35,11 +36,25 @@ npm ci
 npm run build
 ```
 
-最新已有测试快照见[版本与验证范围](https://ftckb.lucasxl.com/reference/status/)。文档构建或链接检查通过不代表 Kotlin 核心重新测试，也不代表部署到机器人或实机运行成功。
+## 发版前核对
+
+在仓库根目录运行以下命令。Python 集成测试需要与接入脚本相同的 `jsonschema` 环境。带 `FTCKB_REAL_INTEGRATION` 的用例使用 Git 索引列出的源码构建独立临时项目，新增文件必须已经纳入版本控制。
+
+```sh
+./gradlew :apps:knowledge-cli:releaseZip :apps:android-studio-plugin:buildPlugin
+python3 scripts/verify-release.py --plugin
+FTCKB_REAL_INTEGRATION=1 python3 -m unittest discover -s tests/integration -v
+node --test tests/dashboard/*.test.cjs
+scripts/smoke.sh
+```
+
+只检查 CLI 发行包时，构建 `:apps:knowledge-cli:releaseZip` 后执行 `python3 scripts/verify-release.py`。它逐字节比对 Git 中的知识文件、验证启动器权限，并从带空格的临时目录运行两个赛季样例。插件打包选项见[插件指南](../android-studio-plugin.md)。
+
+主线和 PR 在 GitHub Actions 中检查核心模块、CLI、项目接入、管理台前端与文档站。插件、Android 示例和真机需要另行验证。最新已有测试快照见[版本与验证范围](https://ftckb.lucasxl.com/reference/status/)。文档构建或链接检查通过不代表 Kotlin 核心重新测试，也不代表部署到机器人或实机运行成功。
 
 ## 后续方向
 
-Ask、Edit、本地网页、候选提取和 Android Studio 插件已经实现。Run 模式、官方文档联网检索、审批 UI/不可变历史、Control Hub 自动部署仍未实现。
+Ask、Edit、本地网页、候选提取、只读试跑、管理台审批和 Android Studio 插件已经实现。Run 模式、官方文档联网检索、不可变审批历史、Control Hub 自动部署仍未实现。
 
 后续设计方向包括独立的构建与部署适配层、更多 IDE 客户端、受控工具编排及验证循环。这些是规划，不是当前可用功能。机器人整体软件架构、机械与硬件方案由队员决定。
 

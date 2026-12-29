@@ -1,6 +1,6 @@
 # 从零安装与第一次运行
 
-当前发布版本为 V0.9.0：CLI 2.1.0、YAML v4、kernel JSON v2 与项目接入协议 v2 保持不变；知识为 65（46 已批准 + 19 候选）。
+当前发布版本为 V1.7.0：CLI 2.2.0、YAML v4、kernel JSON v2 与项目接入协议 v2 保持不变；知识为 84（52 已批准 + 32 候选）。
 
 ### 1. 获取仓库
 
@@ -62,29 +62,32 @@ Windows PowerShell 使用 wrapper 的 `.bat` 文件：
 关键输出会包括：
 
 ```text
-validation=ok rules=65
+validation=ok rules=84
 active official.keep-customizations-in-teamcode
 active shared.dashboard-pin-stable-dependency
 ...
 active shared.pedro-tune-current-robot
 ```
 
-知识总数为 65（46 已批准 + 19 候选）；validate 包含候选计数，19 条 `candidate` 不进入 activeRules。2025-2026 赛季下，20827 与 16093 选择相同 profile 时，active IDs 与数量相同：
+知识总数为 84（52 已批准 + 32 候选）。`validate` 计入所有条目，`resolve` 排除 32 条 `candidate`。以下是 20827 和 16093 在 normal 模式分别裁决的结果。两队在同一列中得到相同的 active IDs，队伍候选仍各自独立。
 
-| profile 选择 | 两队各自的 active 数量 |
-| --- | --- |
-| generic | 26 |
-| command-based | 33 |
-| rookiebot | 38 |
-| ftclib-command | 34 |
+| profile | 2025-2026 生效 | 2026-2027 生效 | 2026-2027 含硬检查 |
+| --- | ---: | ---: | ---: |
+| generic | 26 | 17 | 3 |
+| simple-opmode | 26 | 17 | 3 |
+| rookiebot | 38 | 29 | 3 |
+| command-based | 38 | 26 | 4 |
+| ftclib-command | 38 | 26 | 4 |
+
+[SolversLib 指南](../../knowledge/guides/setup/solverslib.md)解释正式命令架构的要求。参考项目和本赛季的差异见 [BIOBUZZ 对照](../../knowledge/guides/architecture/biobuzz.md)。
 
 `--generic-profile` 显式选择空 profile 集，只纳入无架构要求且队号/赛季匹配的已批准规则，不表示启用全部规则。命名选择使用 `--profile command-based` 等，可重复 `--profile NAME`；两种选择不能混用，不从依赖猜测架构。
 
-`global.test-utility-layout` 是跨赛季第 5 条带硬检查的 active rule：机器人侧 OpMode 使用 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tests/`，可复用工具使用 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/`。它对确定的错误路径/JUnit 新增返回退出码 1；完整 Agent instruction 仍负责语义分类。目标 TeamCode 不使用 JUnit/source sets，这不影响 Knowledge Bank 自身用于验证 Kotlin/CLI 的 JUnit 测试，也不证明部署或机器人运行。
+`global.test-utility-layout` 适用于所有赛季：机器人侧 OpMode 使用 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/tests/`，可复用工具使用 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/`。它对确定的错误路径/JUnit 新增返回退出码 1；完整 Agent instruction 仍负责语义分类。目标 TeamCode 不使用 JUnit/source sets，这不影响 Knowledge Bank 自身用于验证 Kotlin/CLI 的 JUnit 测试，也不证明部署或机器人运行。
 
-`global.vendor-documented-build-dependencies` 是跨赛季条件式 soft：`official.keep-customizations-in-teamcode` 只对 `build.common.gradle` 保持 hard 保护，任何对 `build.dependencies.gradle` 的触及（含删除/重命名）都只触发一条 soft，要求 Agent 用第一方厂商文档或固定 commit、精确依赖版本和 diff 逐项对应证明改动；规则引擎不联网鉴别来源，也不验证证据真伪，soft 不是自动放行。
+`global.vendor-documented-build-dependencies` 是跨赛季条件式 soft：`official.keep-customizations-in-teamcode` 只对 `build.common.gradle` 保持 hard 保护，任何对 `build.dependencies.gradle` 的触及（含删除/重命名）都触发该规则的一条 soft，其他规则仍可能报告硬违规。该提醒要求 Agent 用第一方厂商文档或固定 commit、精确依赖版本和 diff 逐项对应证明改动；规则引擎不联网鉴别来源，也不验证证据真伪，soft 不是自动放行。
 
-rookiebot（RookieBot）隐含 simple-opmode，ftclib-command（FTCLib command）隐含 command-based；simple-opmode 与 command-based 互斥。RookieBot 规则受 profile 范围限制，不要求其他项目更换架构。规则的 profiles 非空时必须全部匹配；候选或队号/赛季/profile 不匹配进入 excludedRules，适用但低层级规则进入 overriddenRules。同主题最高有效层级并列进入 conflicts，不由 Agent 猜胜者。
+rookiebot（RookieBot）隐含 simple-opmode，旧版 ftclib-command 隐含 command-based，正式代码同样使用 SolversLib；simple-opmode 与 command-based 互斥。RookieBot 规则受 profile 范围限制，不要求其他项目更换架构。规则的 profiles 非空时必须全部匹配；候选或队号/赛季/profile 不匹配进入 excludedRules，适用但低层级规则进入 overriddenRules。同主题最高有效层级并列进入 conflicts，不由 Agent 猜胜者。
 
 8 条原队伍规则已移到 global，仍保留 2025-2026 赛季范围；其他赛季应重新裁决，始终传真实队号。同一项目 chat/serve/resolve/check 使用同一显式 profile 选择。机器 JSON 当前为 schemaVersion=2，包含规范化的 profiles；完整字段与错误（含缺少选择时的 context-required）见[机器契约](../kernel-contract.md)。
 
