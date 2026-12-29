@@ -15,7 +15,6 @@ internal object ReviewCodec {
     private val mapper = ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
     private val hash = Regex("[0-9a-f]{64}")
-    private val secret = Regex("(?i)(bearer\\s+)[^\\s]+|(?:sk-(?:proj-)?|sk-ant-)[A-Za-z0-9_-]{8,}|((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|authorization|token)\\s*[:=]\\s*(?:bearer\\s+)?)[^\\s,;]+")
     private val sensitiveKeys = setOf("token", "apikey", "accesstoken", "refreshtoken", "password", "authorization", "secret", "clientsecret")
     fun uuid(value: String) { require(UUID.fromString(value).toString() == value) }
     fun digest(value: String) { require(hash.matches(value)) }
@@ -24,9 +23,7 @@ internal object ReviewCodec {
         controls(value)
         val trimmed = value.trim()
         require(trimmed.length in 1..max)
-        return secret.replace(trimmed) {
-            if (it.groups[1] != null) "Bearer [REDACTED]" else if (it.groups[2] != null) "${it.groups[2]!!.value}[REDACTED]" else "[REDACTED]"
-        }.also { require(it.length <= max) }
+        return redactAuditText(trimmed).also { require(it.length <= max) }
     }
     fun target(target: ReviewTarget) { digest(target.itemId); uuid(target.invocationId); digest(target.sourceDigest) }
     private fun url(value: String) {
