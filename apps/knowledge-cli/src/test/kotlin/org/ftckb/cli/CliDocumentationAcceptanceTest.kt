@@ -79,22 +79,26 @@ class CliDocumentationAcceptanceTest {
     fun `installation profile counts match both teams current resolution`() {
         val root=Path.of("..","..").normalize()
         val text=Files.readString(root.resolve("docs/handbook/installation.md"))
-        assertTrue(text.contains("52（46 已批准 + 6 候选）"))
-        assertTrue(text.contains("validation=ok rules=52"))
+        assertTrue(text.contains(ReleaseCatalog.summary))
+        assertTrue(text.contains("validation=ok rules=${ReleaseCatalog.total}"))
         val mapper=ObjectMapper()
-        for ((profile,count) in listOf("generic" to 26,"command-based" to 33,"rookiebot" to 38,"ftclib-command" to 34)) {
-            assertTrue(text.contains("| $profile | $count |"),profile)
+        for ((profile,counts) in mapOf("generic" to listOf(26,17,3),"simple-opmode" to listOf(26,17,3),
+            "command-based" to listOf(38,26,4),"rookiebot" to listOf(38,29,3),"ftclib-command" to listOf(38,26,4))) {
+            assertTrue(text.contains("| $profile | ${counts.joinToString(" | ")} |"),profile)
             val selections=if (profile=="generic") listOf("--generic-profile") else listOf("--profile",profile)
-            val activeByTeam=listOf("20827","16093").map { team ->
-                val out=ByteArrayOutputStream()
-                assertEquals(0,runCli(listOf("resolve",root.resolve("knowledge").toString(),
-                    "--team",team,"--season","2025-2026","--json")+selections,PrintStream(out)))
-                val result=mapper.readTree(out.toString())
-                assertEquals(2,result["schemaVersion"].asInt())
-                assertEquals(count,result["activeRules"].size(),"$profile/$team")
-                result["activeRules"].map { it["id"].asText() }
+            for ((index,season) in listOf("2025-2026","2026-2027").withIndex()) {
+                val activeByTeam=listOf("20827","16093").map { team ->
+                    val out=ByteArrayOutputStream()
+                    assertEquals(0,runCli(listOf("resolve",root.resolve("knowledge").toString(),
+                        "--team",team,"--season",season,"--json")+selections,PrintStream(out)))
+                    val result=mapper.readTree(out.toString())
+                    assertEquals(2,result["schemaVersion"].asInt())
+                    assertEquals(counts[index],result["activeRules"].size(),"$profile/$team/$season")
+                    if (index==1) assertEquals(counts[2],result["activeRules"].count { !it["checks"].isEmpty })
+                    result["activeRules"].map { it["id"].asText() }
+                }
+                assertEquals(activeByTeam[0],activeByTeam[1],profile)
             }
-            assertEquals(activeByTeam[0],activeByTeam[1],profile)
         }
         listOf("rules=43","37 条 active","16093 为 31")
             .forEach { assertFalse(text.contains(it),it) }
@@ -104,7 +108,7 @@ class CliDocumentationAcceptanceTest {
     fun `release documents publish all version axes and profile aware governance`() {
         val root=Path.of("..","..").normalize()
         val readme=Files.readString(root.resolve("README.md"))
-        listOf("**版本：V1.5.0**","52（46 已批准 + 6 候选）","CLI 2.1.0","YAML v4","kernel JSON v2","项目接入协议 v2").forEach {
+        listOf("**版本：${ReleaseCatalog.version}**",ReleaseCatalog.summary,"CLI 2.2.0","YAML v4","kernel JSON v2","项目接入协议 v2").forEach {
             assertTrue(readme.contains(it),it)
         }
         listOf("AGENTS.md","docs/kernel-contract.md","docs/handbook/resolution.md").forEach { file ->
@@ -134,13 +138,20 @@ class CliDocumentationAcceptanceTest {
             "docs/website/integration-and-checks.md"
         )
         currentReleaseDocuments.forEach { file ->
-            assertTrue(Files.readString(root.resolve(file)).contains("V0.9.0"),"$file: V0.9.0")
+            assertTrue(Files.readString(root.resolve(file)).contains(ReleaseCatalog.version),"$file: ${ReleaseCatalog.version}")
         }
+        val properties=java.util.Properties()
+        Files.newInputStream(root.resolve("gradle.properties")).use(properties::load)
+        assertEquals(ReleaseCatalog.version,"V"+properties.getProperty("ftckbReleaseVersion"))
+        val packagedReadme=Files.readString(Path.of("src/distribution/README.md"))
+        assertTrue(ReleaseCatalog.version in packagedReadme)
+        assertTrue("CLI $FTCKB_VERSION" in packagedReadme)
+        assertTrue("${ReleaseCatalog.total} 条规则" in packagedReadme)
         val conditionalSoftText=currentReleaseDocuments.joinToString("\n") { file ->
             Files.readString(root.resolve(file))
         }
         listOf(
-            "条件式 soft","reviewTriggers","退出码 0","退出码 1","Agent 必须向用户报告","5 条生效规则带硬检查",
+            "条件式 soft","reviewTriggers","退出码 0","退出码 1","Agent 必须向用户报告","6 条生效规则带硬检查",
             "global.test-utility-layout",
             "global.vendor-documented-build-dependencies",
             "build.dependencies.gradle",
@@ -173,7 +184,7 @@ class CliDocumentationAcceptanceTest {
             staleClaims.forEach { stale -> assertFalse(text.contains(stale),"$file: $stale") }
         }
         val roadmap=Files.readString(root.resolve("todolist.md"))
-        listOf("V0.9.0 基线","YAML v4、kernel JSON v2 与项目接入协议 v2","schemaVersion=2").forEach { current ->
+        listOf("${ReleaseCatalog.version} 基线","YAML v4、kernel JSON v2 与项目接入协议 v2","schemaVersion=2").forEach { current ->
             assertTrue(roadmap.contains(current),"todolist.md: $current")
         }
     }
@@ -283,6 +294,6 @@ class CliDocumentationAcceptanceTest {
         val version=ProcessBuilder(script.toString(),"--version").redirectErrorStream(true).start()
         assertTrue(version.waitFor(60,TimeUnit.SECONDS),"version command did not finish in time")
         assertEquals(0,version.exitValue())
-        assertEquals("ftckb 2.1.0 (kernel contract schemaVersion 2)\n",version.inputStream.bufferedReader().readText())
+        assertEquals("ftckb 2.2.0 (kernel contract schemaVersion 2)\n",version.inputStream.bufferedReader().readText())
     }
 }

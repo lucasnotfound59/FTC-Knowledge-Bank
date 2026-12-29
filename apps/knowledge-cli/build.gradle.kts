@@ -9,6 +9,34 @@ tasks.named<JavaExec>("run") { workingDir(rootProject.projectDir) }
 tasks.named<Test>("test") {
     dependsOn(tasks.named("installDist"))
     environment("FTCKB_AUDIT_DIR",layout.buildDirectory.dir("test-audit").get().asFile.absolutePath)
+    // These acceptance tests exercise the checked-in catalog, guides and real JSON fixtures.
+    inputs.files(rootProject.fileTree("knowledge"),rootProject.fileTree("fixtures/kernel"),
+        rootProject.fileTree("fixtures/candidates"),rootProject.fileTree("docs"),
+        rootProject.fileTree(".agents/skills/ftckb-integrate/assets"),
+        rootProject.files("README.md","AGENTS.md","todolist.md","gradle.properties"))
+}
+
+// Keep the exact installDist layout used by project receipts. Only the downloadable
+// archive bundles the curated knowledge, example patches and a standalone quickstart.
+val releaseVersion=providers.gradleProperty("ftckbReleaseVersion").get()
+tasks.register<Zip>("releaseZip") {
+    group="distribution"
+    description="Package the CLI, knowledge and offline candidate examples"
+    archiveFileName.set("ftckb-$releaseVersion.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    isPreserveFileTimestamps=false
+    isReproducibleFileOrder=true
+    into("ftckb-$releaseVersion") {
+        from(tasks.named("installDist")) {
+            filesMatching("bin/ftckb") { permissions { unix("rwxr-xr-x") } }
+        }
+        from("src/distribution")
+        from(rootProject.projectDir) {
+            include("knowledge/**/*.yaml","knowledge/**/*.yml","knowledge/**/*.md","knowledge/**/*.yaml.example",
+                "knowledge/examples/pedro/SafePedroAuto.java","fixtures/candidates/*.patch","docs/kernel-contract.schema.json",
+                "docs/kernel-contract.v1.schema.json","fixtures/kernel/*.json","config/ftckb-config.example.yaml")
+        }
+    }
 }
 
 dependencies {

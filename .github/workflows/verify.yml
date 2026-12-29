@@ -1,0 +1,68 @@
+name: Verify Knowledge Bank
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ftckb-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel:
+    name: Kernel, integration and CLI package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+      - name: Install integration requirements
+        run: python3 -m pip install -r .agents/skills/ftckb-integrate/scripts/requirements.txt
+      - name: Test all JVM core modules and build the CLI release
+        run: >
+          ./gradlew --console=plain
+          :modules:domain:test :modules:knowledge:test :modules:model-provider:test
+          :modules:model-provider-openai-compatible:test :modules:repository-analysis:test
+          :modules:tooling-git:test :modules:agent-runtime:test :modules:audit:test
+          :modules:standardizer:test :modules:session-shell:test
+          :apps:knowledge-cli:test :apps:knowledge-cli:releaseZip
+      - name: Verify unpacked CLI and example patches
+        run: python3 scripts/verify-release.py
+      - name: Verify shell entry points
+        run: scripts/smoke.sh
+      - name: Test project installation from a real pinned checkout
+        env:
+          FTCKB_REAL_INTEGRATION: '1'
+        run: python3 -m unittest discover -s tests/integration -v
+      - name: Test dashboard state
+        run: node --test tests/dashboard/*.test.cjs
+
+  docs:
+    name: Documentation and links
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+      - run: npm ci --prefix website
+      - run: npm --prefix website run build
