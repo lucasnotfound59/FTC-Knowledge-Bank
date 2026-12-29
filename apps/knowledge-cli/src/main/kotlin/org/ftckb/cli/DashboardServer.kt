@@ -120,8 +120,9 @@ class DashboardServer(
         return values.size==1 && MessageDigest.isEqual(values.single().toByteArray(StandardCharsets.UTF_8),("Bearer $token").toByteArray(StandardCharsets.UTF_8))
     }
     private fun readBody(x:HttpExchange,maxBytes:Int=MAX_BODY):JsonNode {
-        val length=x.requestHeaders.getFirst("Content-Length")
-        if (length!=null && (length.toLongOrNull()==null || length.toLong()>maxBytes)) throw DashboardProblem(400,"body_too_large","Body exceeds permitted size")
+        // Apply the same bounded read to fixed-length and chunked requests. Rejecting on the
+        // header alone can close a socket while the caller is uploading, losing the JSON error.
+        // Never allocate from a caller-supplied length or parse an oversized body.
         val bytes=x.requestBody.readNBytes(maxBytes+1)
         if (bytes.size>maxBytes) throw DashboardProblem(400,"body_too_large","Body exceeds permitted size")
         return try {

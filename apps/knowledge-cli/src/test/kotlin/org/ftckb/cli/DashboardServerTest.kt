@@ -118,6 +118,23 @@ class DashboardServerTest {
             }
         }
     }
+    @Test fun `fixed length and streamed requests enforce the same byte limit and return JSON`() {
+        server().use { s ->
+            val atLimit="{}".padEnd(DashboardServer.MAX_BODY)
+            assertEquals(200,post(s,"validate",atLimit).statusCode())
+            val over=atLimit+" "
+            val streamed=HttpRequest.newBuilder(URI.create(s.origin+"/api/dashboard/validate"))
+                .header("Authorization","Bearer ${s.token}").header("Origin",s.origin)
+                .header("Content-Type","application/json")
+                .POST(HttpRequest.BodyPublishers.ofInputStream { over.byteInputStream() }).build()
+            for (response in listOf(post(s,"validate",over),client.send(streamed,HttpResponse.BodyHandlers.ofString()))) {
+                assertEquals(400,response.statusCode())
+                assertEquals("body_too_large",json(response)["error"]["code"].asText())
+                assertFalse(json(response)["ok"].booleanValue())
+            }
+            assertEquals(200,post(s,"validate","{}").statusCode())
+        }
+    }
     @Test fun `strict body and context validation does not guess profile or accept paths`() {
         server().use { s ->
             listOf("{\"context\":{},\"repository\":\"/tmp\"}","{\"context\":{},\"context\":{}}","{} {}").forEach {
