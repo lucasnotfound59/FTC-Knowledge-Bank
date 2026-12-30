@@ -5,6 +5,7 @@ import java.net.URISyntaxException
 import java.nio.file.Files
 import java.nio.file.Path
 import org.ftckb.domain.ApproverRole
+import org.ftckb.domain.PolicyLevel
 import org.ftckb.domain.RuleAuthority
 import org.ftckb.domain.RuleContext
 import org.ftckb.domain.RuleResolver
@@ -138,9 +139,23 @@ class KnowledgeGuideAcceptanceTest {
         val globalIds=setOf(
             "global.documentation-intent","global.constants-centralized","global.hardware-container",
             "global.motor-configuration","global.naming-conventions","global.telemetry-organization",
-            "global.test-utility-layout","global.vendor-documented-build-dependencies"
+            "global.test-utility-layout","global.vendor-documented-build-dependencies",
+            "global.hardware-access-candidate","global.mechanism-state-machine-candidate"
         )
-        val expectedActiveIds=(setOf("official.keep-customizations-in-teamcode")+
+        val ledIds=setOf("official.expansion-hub-led-blue-blinks-address","official.hub-led-blue-keepalive-timeout",
+            "official.hub-led-orange-low-battery","official.hub-led-read-before-repair")
+        for (id in ledIds) {
+            val rule=byId.getValue(id)
+            assertEquals(RuleStatus.APPROVED,rule.status,id)
+            assertEquals(RuleAuthority.OFFICIAL,rule.authority,id)
+            assertEquals(PolicyLevel.GLOBAL,rule.policyLevel,id)
+            assertEquals(ApproverRole.OVERALL_SOFTWARE_LEAD,rule.approval?.role,id)
+            assertEquals("overall-software-lead",rule.approval?.approver,id)
+            assertEquals(null,rule.approval?.team,id)
+            assertTrue(rule.applicability.teams.isEmpty() && rule.applicability.seasons.isEmpty() && rule.applicability.profiles.isEmpty(),id)
+            assertTrue(rule.checks.isEmpty() && rule.reviewTriggers.isEmpty(),id)
+        }
+        val expectedActiveIds=(setOf("official.keep-customizations-in-teamcode")+ledIds+
             (expectedIds-"shared.ftclib-command-candidate")+globalIds).sorted()
 
         expected.forEach { (guidePath,ids) ->
@@ -182,7 +197,7 @@ class KnowledgeGuideAcceptanceTest {
     }
 
     @Test
-    fun `RookieBot approval covers exactly twelve scoped rules and preserves remaining candidates`() {
+    fun `RookieBot approval covers exactly twelve scoped rules and preserves the approval totals`() {
         val loaded=FileKnowledgeRepository.load(root)
         assertTrue(loaded.violations.isEmpty(),loaded.violations.joinToString())
         val rookie=loaded.rules.filter { it.id.startsWith("shared.rookiebot-") }

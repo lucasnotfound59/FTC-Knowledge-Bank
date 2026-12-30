@@ -309,10 +309,10 @@ class VendorDependencyRuleAcceptanceTest {
         ReleaseCatalog.assertCounts(all)
 
         val expectedCounts=listOf(
-            listOf("--generic-profile") to 26,
-            listOf("--profile","command-based") to 38,
-            listOf("--profile","rookiebot") to 38,
-            listOf("--profile","ftclib-command") to 38
+            listOf("--generic-profile") to 32,
+            listOf("--profile","command-based") to 44,
+            listOf("--profile","rookiebot") to 44,
+            listOf("--profile","ftclib-command") to 44
         )
         for ((selection,count) in expectedCounts) {
             val first=resolve(selection,"20827")

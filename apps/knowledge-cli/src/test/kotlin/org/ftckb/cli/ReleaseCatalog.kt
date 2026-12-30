@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 /** One release snapshot for every independent loader, fixture and documentation check. */
 internal object ReleaseCatalog {
     const val version="V1.7.0"
-    const val approved=52
-    const val candidates=32
+    const val approved=84
+    const val candidates=0
     const val total=approved+candidates
     const val summary="$total（$approved 已批准 + $candidates 候选）"
 

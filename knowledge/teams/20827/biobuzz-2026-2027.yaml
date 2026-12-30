@@ -1,4 +1,4 @@
-# 20827 BIOBUZZ 队内候选。未经审批，不参与 active resolve。
+# 20827 BIOBUZZ 2026-2027 已批准的队内规则。固定提交用于核对代码依据。
 # 证据固定源码 commit。硬件数值不作为规范。
 schemaVersion: 4
 rules:
@@ -10,7 +10,12 @@ rules:
       诊断 OpMode 放入 tests/，可复用工具放入 utils/。诊断入口可直接使用 LinearOpMode，不强制使用比赛命令架构。新增功能优先扩展现有基类与接口。
     rationale: >-
       目录体现当前队伍的职责划分。测试和工具布局继续遵守全局规则，避免新生另建平行入口和重复基类。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:49.129331Z"
     authority: team
     policyLevel: local
     applicability:
@@ -52,7 +57,12 @@ rules:
       OpMode 装配机构并协调输入和行为，PedroDriveTeleOp 直接持有一个 Follower。扩展时核对调度周期、设备归属和异常清理，勿套用上赛季统一 Hardwares 容器。
     rationale: >-
       本队项目选用 SolversLib，command-based 这一名称本身不指定依赖版本。应同时核对依赖与实际代码入口。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:47.281255Z"
     authority: team
     policyLevel: local
     applicability:
@@ -120,7 +130,12 @@ rules:
       SpeedFractionTest 的空载结果不能证明带载路径性能。
     rationale: >-
       队内说明保留了直接驱动方案。当前 Pedro 路径与手动驾驶共用速度控制底盘，误把路径速度比例当成电机功率限制会误判输出。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:29.966241Z"
     authority: team
     policyLevel: local
     applicability:
@@ -203,7 +218,12 @@ rules:
       扩展基类时核对每轮调用顺序，同一实例只保留一个更新者。
     rationale: >-
       AUTO 与 TeleOp 更新 Follower 的入口不同，重复更新会改变控制循环的时序。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:33.419799Z"
     authority: team
     policyLevel: local
     applicability:
@@ -261,7 +281,12 @@ rules:
       只有按 BLUE 创作再转换的路线才用 pose(x,y,headingDegrees)，避免重复旋转。
     rationale: >-
       本队场地约定区分阵营与场地半区。调整一个点时要核对角度单位、点位来源及旋转次数，不能把本赛季对称关系沿用到其他场地。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:31.702545Z"
     authority: team
     policyLevel: local
     applicability:
@@ -317,7 +342,12 @@ rules:
       派生蓝方点通过 Supplier 读取当前红方对象，兼容 Panels 替换。记录可调项的单位和读取时机，需要持久化的值写回源码。
     rationale: >-
       点位数值可变不意味着已经构建的路径会实时重建。明确读取时机才能让调参结果可预测。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:42.533260Z"
     authority: team
     policyLevel: local
     applicability:
@@ -367,7 +397,12 @@ rules:
       机构共享调参保留在各自的 subsystem，特定路线的等待、射击时长和停车预留放在路线类。可调字段用语义明确的 public static 名称，并注明单位、范围与读取时机。固定常量用 final。
     rationale: >-
       同一机构行为使用一个参数来源，避免不同 OpMode 在维护或调参后出现非预期差异。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:39.556970Z"
     authority: team
     policyLevel: local
     applicability:
@@ -424,7 +459,12 @@ rules:
       复核 RT 持续、飞轮掉速、目标越界和中断四种转换，分别确认 Gate、Intake 与 preShooter 的命令。
     negativeExample: >-
       仅凭 canOpenGate() 开门，或等待超时后无条件送料。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:44.342970Z"
     authority: team
     policyLevel: local
     applicability:
@@ -481,7 +521,12 @@ rules:
       保留 START 调度、结束保护和 STOP 清理，逐项复核预旋、采集、分球器的中断行为。沿用 <Red|Blue><Routine>Auto 命名。
     rationale: >-
       沿用共同生命周期和行为词汇能降低路线扩展的理解成本。复杂路径仍需表达真实航向需求。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:26.630967Z"
     authority: team
     policyLevel: local
     applicability:
@@ -538,7 +583,12 @@ rules:
       留意启动时已按住该键的情况。Pedro 手动输入向左、逆时针为正，直接 Drive 向右、顺时针为正，在适配边界转换。
     rationale: >-
       职责与时机比按钮名更重要。检查长按跨过 INIT、双手柄同时操作和路径切换，避免把启动选择、驾驶输入与机构切换混用。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:37.967993Z"
     authority: team
     policyLevel: local
     applicability:
@@ -604,7 +654,12 @@ rules:
       新的阵营参数优先使用 Alliance。厂商 API 和原样引入的第三方源码保持其原有命名。
     rationale: >-
       完整的机构 API 词汇有利于新生阅读。hMap 在参数类型与上下文中已足够清晰，不需机械禁止所有缩写。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:36.397715Z"
     authority: team
     policyLevel: local
     applicability:
@@ -645,7 +700,12 @@ rules:
       保留 pedro/procedures/ 上游副本的原始格式。
     rationale: >-
       这是队内说明列出的风格目标，现有源码也可能偏离。风格检查应与上游副本溯源分开。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:35.028920Z"
     authority: team
     policyLevel: local
     applicability:
@@ -687,7 +747,12 @@ rules:
       已有数值、空载测试、构建成功或文件一致都不能证明当前机器人完成了标定。
     rationale: >-
       Tuning 中记录了上游固定提交。保留副本便于升级时核对差异，区分模板数值与本机实测值。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:52.031982Z"
     authority: team
     policyLevel: local
     applicability:
@@ -739,7 +804,12 @@ rules:
       分别检查穿越中线、进入 HOLD、驾驶员接管时的目标 CELL、位姿和路径模式。
     negativeExample: >-
       每轮重建选择器，或直接把 SHOOT_1 的场地坐标当作 B 键的固定终点。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:28.283466Z"
     authority: team
     policyLevel: local
     applicability:
@@ -798,7 +868,12 @@ rules:
       手动调整后切回自瞄，对照切换前的微调值，再分别查看 Aim bearing 与 Turret angle command。
     negativeExample: >-
       把手动角累加至自瞄微调，或把上一次位置命令当作舵机反馈。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:50.646938Z"
     authority: team
     policyLevel: local
     applicability:
@@ -864,7 +939,12 @@ rules:
       分别验证空表、重复距离、区间内插值、低于首点与高于末点，以及 TeleOp 固定速度模式。
     negativeExample: >-
       复用旧场地中心标定表，或根据 Panels 中存在 POINTS 字段就宣称已实测。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:45.791093Z"
     authority: team
     policyLevel: local
     applicability:
@@ -930,7 +1010,12 @@ rules:
       将飞轮电机缺一台、只有预送电机缺失和分球器缺一侧视为三个不同的复核场景。
     negativeExample: >-
       把 isAvailable() 解释为整套射击机构已就绪，或者在缺少飞轮电机时让 AUTO 一直等待。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-20827"
+      role: team_software_lead
+      team: "20827"
+      approvedAt: "2026-12-29T15:05:41.177890Z"
     authority: team
     policyLevel: local
     applicability:

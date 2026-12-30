@@ -1,6 +1,7 @@
 package org.ftckb.cli
 
 import java.nio.file.Path
+import org.ftckb.domain.ApproverRole
 import org.ftckb.domain.GitRuleEvidence
 import org.ftckb.domain.PolicyLevel
 import org.ftckb.domain.RuleAuthority
@@ -22,7 +23,7 @@ class BioBuzz16093AcceptanceTest {
     private val rules = FileKnowledgeRepository.load(Path.of("..", "..", "knowledge")).also {
         assertTrue(it.violations.isEmpty(), it.violations.joinToString())
     }.rules
-    private val candidates = rules.filter { it.id.startsWith(prefix) }
+    private val teamRules = rules.filter { it.id.startsWith(prefix) }
     private val probes = mapOf(
         "auto-schedulers" to change("opmodes/AutoCommandBase", "Scheduler.execute()"),
         "route-timeout" to change("opmodes/auto/TipAutoBase", "followWithTimeout(path, timeoutMs)"),
@@ -38,12 +39,15 @@ class BioBuzz16093AcceptanceTest {
     private fun change(file: String, line: String) = DiffChange("$javaRoot$file.java", listOf(1 to line))
 
     @Test
-    fun `candidates are team local with pinned method evidence and no approvals or hard checks`() {
-        assertEquals(probes.keys, candidates.map { it.id.removePrefix(prefix) }.toSet())
-        for (rule in candidates) {
+    fun `approved team rules retain method evidence and no hard checks`() {
+        assertEquals(probes.keys, teamRules.map { it.id.removePrefix(prefix) }.toSet())
+        for (rule in teamRules) {
             val slug = rule.id.removePrefix(prefix)
-            assertEquals(RuleStatus.CANDIDATE, rule.status, rule.id)
-            assertNull(rule.approval, rule.id)
+            assertEquals(RuleStatus.APPROVED, rule.status, rule.id)
+            val approval = requireNotNull(rule.approval)
+            assertEquals("lead-16093", approval.approver, rule.id)
+            assertEquals(ApproverRole.TEAM_SOFTWARE_LEAD, approval.role, rule.id)
+            assertEquals("16093", approval.team, rule.id)
             assertEquals(RuleAuthority.TEAM, rule.authority, rule.id)
             assertEquals(PolicyLevel.LOCAL, rule.policyLevel, rule.id)
             assertEquals(setOf("16093"), rule.applicability.teams, rule.id)
@@ -62,7 +66,7 @@ class BioBuzz16093AcceptanceTest {
     }
 
     @Test
-    fun `real resolutions keep all nine candidates out of active policies and checks`() {
+    fun `approval enables only matching team season and profile reminders`() {
         val command = setOf("command-based")
         val contexts = listOf(
             RuleContext("16093", "2026-2027", command),
@@ -76,29 +80,36 @@ class BioBuzz16093AcceptanceTest {
         for (context in contexts) {
             val result = RuleResolver.resolve(rules, context)
             assertTrue(result.conflicts.isEmpty(), result.conflicts.joinToString())
-            assertEquals(RuleResolver.resolve(rules - candidates.toSet(), context).activeRules, result.activeRules)
-            val exclusions = result.excludedRules.associate { it.ruleId to it.reasons.toSet() }
+            val baseline = RuleResolver.resolve(rules - teamRules.toSet(), context)
+            assertEquals(baseline.activeRules, result.activeRules.filterNot { it.id.startsWith(prefix) })
+            val excluded = result.excludedRules.associate { it.ruleId to it.reasons.toSet() }
+            val active = mutableSetOf<String>()
             for (slug in probes.keys) {
                 val reasons = buildSet {
-                    add("status")
                     if (context.team != "16093") add("team")
                     if (context.season != "2026-2027") add("season")
                     if (slug in commandRules && "command-based" !in result.profiles) add("profile")
                 }
-                assertEquals(reasons, exclusions[prefix + slug], slug)
+                if (reasons.isEmpty()) {
+                    active += prefix + slug
+                    assertNull(excluded[prefix + slug], slug)
+                } else assertEquals(reasons, excluded[prefix + slug], slug)
             }
+            assertEquals(active, result.activeRules.map { it.id }.filter { it.startsWith(prefix) }.toSet())
             val outcome = Standardizer.evaluate(result.activeRules, probes.values.toList())
-            assertTrue(outcome.soft.none { it.first.startsWith(prefix) })
+            assertEquals(active, outcome.soft.map { it.first }.filter { it.startsWith(prefix) }.toSet())
             assertTrue(outcome.violations.none { it.ruleId.startsWith(prefix) })
+            val unrelated = Standardizer.evaluate(result.activeRules, listOf(DiffChange("README.md", emptyList())))
+            assertTrue(unrelated.soft.none { it.first.startsWith(prefix) })
             val oldPath = javaRoot + "util/FieldConstants.java"
             assertTrue(outcome.violations.any { it.ruleId == "global.test-utility-layout" && it.path == oldPath })
         }
     }
 
     @Test
-    fun `review triggers distinguish individual changes in shared files without granting approval`() {
+    fun `review triggers distinguish individual changes in shared files without unrelated reminders`() {
         // Exercise the trigger matcher in isolation. Real checks consume only the resolved list above.
-        fun hits(vararg changes: DiffChange) = Standardizer.evaluate(candidates, changes.toList())
+        fun hits(vararg changes: DiffChange) = Standardizer.evaluate(teamRules, changes.toList())
             .soft.map { it.first.removePrefix(prefix) }.toSet()
 
         for ((slug, probe) in probes) {

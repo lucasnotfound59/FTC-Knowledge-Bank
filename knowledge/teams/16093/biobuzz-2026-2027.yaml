@@ -1,4 +1,4 @@
-# 16093 BIOBUZZ 队内候选。固定提交仅作代码证据，未包含审批。
+# 16093 BIOBUZZ 2026-2027 已批准的队内规则。固定提交用于核对代码依据。
 schemaVersion: 4
 rules:
   - id: team-16093.biobuzz-auto-schedulers
@@ -10,7 +10,12 @@ rules:
       不因旧代码使用 Ivy 就以它替代正式运行时或让两套调度器同时控制同一机构。中断时核对停止指令是否真正写入硬件，不能仅凭状态赋值或 reset() 推断已停止。
     rationale: >-
       两套调度器共存，Ivy 的路径编排和 SolversLib 机构周期在不同调用位置运行。重复调度会改变控制时序。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-16093"
+      role: team_software_lead
+      team: "16093"
+      approvedAt: "2026-12-29T15:05:14.809818Z"
     authority: team
     policyLevel: local
     applicability:
@@ -78,7 +83,12 @@ rules:
       路径命令收到 INTERRUPTED 时停止当前 Follower，OpMode 中途结束也要走 onAutoStopped。复核正常到达、计时先结束和手动 STOP 三种分支，超时不能当作已到位的证据。
     rationale: >-
       路径终点约束和整段限时覆盖的阶段不同。计时先结束时，后续动作可能在预期位置之外开始。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-16093"
+      role: team_software_lead
+      team: "16093"
+      approvedAt: "2026-12-29T15:05:21.391199Z"
     authority: team
     policyLevel: local
     applicability:
@@ -118,7 +128,12 @@ rules:
       在两个 Solo 入口同步核对是否重置云台编码器。现有代码按恢复结果传入 !poseRestored，需要另查中途退出、机器人被搬动或编码器基准失效的情况。
     rationale: >-
       静态位姿可跨 OpMode 留存。成功读取缓存只能说明有上一份记录，不能保证这份记录仍对应实际位置和云台零点。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-16093"
+      role: team_software_lead
+      team: "16093"
+      approvedAt: "2026-12-29T15:05:19.674794Z"
     authority: team
     policyLevel: local
     applicability:
@@ -172,7 +187,12 @@ rules:
       修改时检查松开再按、反转打断和就绪条件变化。两个 Solo 入口的 REQUIRE_READY_TO_SHOOT 都可配置，须明确当前开关和各自的瞄准判据，不能假定开门必经就绪检查。
     rationale: >-
       自动和手动入口采用不同时间单位。复用上次开门时间或把开门等待计入送球时长，会使动作顺序不再符合预期。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-16093"
+      role: team_software_lead
+      team: "16093"
+      approvedAt: "2026-12-29T15:05:16.670560Z"
     authority: team
     policyLevel: local
     applicability:
@@ -214,7 +234,12 @@ rules:
       改动分界或滞回宽度时，分别检查低侧、高侧、边界和带内往返。自动和两个 Solo 入口共用 FieldConstants，避免各自另写一次无滞回判断。
     rationale: >-
       启动时需要确定初值，运行时需要抵抗边界附近的定位抖动。反复使用初始化函数会丢失上一轮选择。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-16093"
+      role: team_software_lead
+      team: "16093"
+      approvedAt: "2026-12-29T15:05:11.504944Z"
     authority: team
     policyLevel: local
     applicability:
@@ -275,7 +300,12 @@ rules:
       holdAngle 固定角度时不报告云台锁定。TeleOpSolo093 用底盘航向误差判断瞄准，驾驶员手动转向时解除航向锁定。不要把这个入口的判据直接换成 TeleOpSolo 的 aim.isLocked()。
     rationale: >-
       两个 Solo 入口控制的转轴不同。固定云台、底盘航向锁定和目标可达是独立状态。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-16093"
+      role: team_software_lead
+      team: "16093"
+      approvedAt: "2026-12-29T15:05:13.181715Z"
     authority: team
     policyLevel: local
     applicability:
@@ -343,7 +373,12 @@ rules:
       关闭移动射击时，保留位姿延迟补偿，移除额外出球延迟和速度继承。检查原地旋转、平移和制动过零，飞行时间表需由本机实测校准。
     rationale: >-
       把底盘中心速度直接当作偏置轴心速度，或重复补偿同一延迟，都会改变移动时的预测目标。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-16093"
+      role: team_software_lead
+      team: "16093"
+      approvedAt: "2026-12-29T15:05:23.199045Z"
     authority: team
     policyLevel: local
     applicability:
@@ -402,7 +437,12 @@ rules:
       用帧龄、采集和处理延迟估计拍摄时刻，在云台历史中插值。无可用解或历史不足时放弃该帧。转换到 Pedro 坐标后扣除云台旋转和轴心偏置，MT2 只作对照显示。
     rationale: >-
       移动的 HIVE 和装在转动云台上的相机都会改变观测。读取时刻的角度不能直接代替拍摄时刻的角度。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-16093"
+      role: team_software_lead
+      team: "16093"
+      approvedAt: "2026-12-29T15:05:18.289509Z"
     authority: team
     policyLevel: local
     applicability:
@@ -471,7 +511,12 @@ rules:
       强制请求可跳过偏差阈值和冷却，仍须服从暂停、低速、多帧确认和写回开关。若自瞄依赖该位姿，写回后用 onPoseCorrected 回调重置预测状态，检查调用方是否实际启用暂停并传入回调。
     rationale: >-
       多次轮询可能读到同一帧。定位器提供的回调允许为空，代码里有重置方法并不能证明运行时真的调用它。
-    status: candidate
+    status: approved
+    approval:
+      approver: "lead-16093"
+      role: team_software_lead
+      team: "16093"
+      approvedAt: "2026-12-29T15:05:24.922076Z"
     authority: team
     policyLevel: local
     applicability:

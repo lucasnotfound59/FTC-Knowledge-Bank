@@ -325,7 +325,7 @@ class KernelJsonAcceptanceTest {
         val resolve=mapper.readTree(Files.readString(base.resolve("resolve-ok.json")))
         assertEquals("resolve",resolve["command"].asText())
         assertTrue(resolve["activeRules"].isArray)
-        assertEquals(26,resolve["activeRules"].size())
+        assertEquals(32,resolve["activeRules"].size())
         assertTrue(resolve["conflicts"].isArray)
         val resolveById=resolve["activeRules"].associateBy { it["id"].asText() }
         val layout=resolveById.getValue("global.test-utility-layout")

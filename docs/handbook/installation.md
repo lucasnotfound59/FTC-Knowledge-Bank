@@ -1,6 +1,6 @@
 # 从零安装与第一次运行
 
-当前发布版本为 V1.7.0：CLI 2.2.0、YAML v4、kernel JSON v2 与项目接入协议 v2 保持不变；知识为 84（52 已批准 + 32 候选）。
+当前源码基于 V1.7.0，使用 CLI 2.2.0、YAML v4、kernel JSON v2 与项目接入协议 v2。下表包含发布之后的审批，原版 V1.7.0 仍有 32 条候选。
 
 ### 1. 获取仓库
 
@@ -69,15 +69,15 @@ active shared.dashboard-pin-stable-dependency
 active shared.pedro-tune-current-robot
 ```
 
-知识总数为 84（52 已批准 + 32 候选）。`validate` 计入所有条目，`resolve` 排除 32 条 `candidate`。以下是 20827 和 16093 在 normal 模式分别裁决的结果。两队在同一列中得到相同的 active IDs，队伍候选仍各自独立。
+知识总数为 84（84 已批准 + 0 候选）。下表按 normal 模式分别裁决。2025-2026 赛季两队生效 ID 相同。2026-2027 赛季的队内规则仅对各自队伍生效。最后一列是两队各自在本赛季生效的硬检查规则数。
 
-| profile | 2025-2026 生效 | 2026-2027 生效 | 2026-2027 含硬检查 |
-| --- | ---: | ---: | ---: |
-| generic | 26 | 17 | 3 |
-| simple-opmode | 26 | 17 | 3 |
-| rookiebot | 38 | 29 | 3 |
-| command-based | 38 | 26 | 4 |
-| ftclib-command | 38 | 26 | 4 |
+| profile | 2025-2026 两队各自生效 | 2026-2027 20827 | 2026-2027 16093 | 2026-2027 含硬检查 |
+| --- | ---: | ---: | ---: | ---: |
+| generic | 32 | 26 | 28 | 3 |
+| simple-opmode | 32 | 26 | 28 | 3 |
+| rookiebot | 44 | 38 | 40 | 3 |
+| command-based | 44 | 47 | 39 | 4 |
+| ftclib-command | 44 | 47 | 39 | 4 |
 
 [SolversLib 指南](../../knowledge/guides/setup/solverslib.md)解释正式命令架构的要求。参考项目和本赛季的差异见 [BIOBUZZ 对照](../../knowledge/guides/architecture/biobuzz.md)。
 

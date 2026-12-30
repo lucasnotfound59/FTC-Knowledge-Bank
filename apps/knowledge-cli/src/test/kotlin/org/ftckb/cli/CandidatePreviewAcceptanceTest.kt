@@ -14,9 +14,9 @@ class CandidatePreviewAcceptanceTest {
     @TempDir lateinit var temp:Path
     private val mapper=JsonMapper.builder().build()
     private val root=Path.of("..","..").toRealPath()
-    private val knowledge=root.resolve("knowledge")
-    private val gate20827="team-20827.biobuzz-shoot-feed-gating"
-    private val gate16093="team-16093.biobuzz-gate-feed-timing"
+    private val knowledge=root.resolve("fixtures/candidates/preview")
+    private val gate20827="team-20827.example-feed"
+    private val gate16093="team-16093.example-feed"
     private val common=listOf("--team","20827","--season","2026-2027","--profile","command-based")
     private fun call(arguments:List<String>,exit:Int=0):String {
         val bytes=ByteArrayOutputStream()
@@ -62,6 +62,22 @@ class CandidatePreviewAcceptanceTest {
             assertTrue(human.contains("只读") && human.contains(id) && human.contains(":35"))
         }
         assertFalse(Files.exists(temp.resolve("audit")))
+    }
+
+    @Test fun `production team rules require a real check and cannot be decided a second time`() {
+        val real=root.resolve("knowledge")
+        val listed=mapper.readTree(call(listOf("candidates",real.toString(),"--details","--json")))
+        assertTrue(listed["ok"].booleanValue())
+        assertTrue(listed["candidates"].isEmpty)
+        for ((team,id) in listOf("20827" to "team-20827.biobuzz-shoot-feed-gating",
+            "16093" to "team-16093.biobuzz-gate-feed-timing")) {
+            val input=args(team,real)
+            assertEquals("not-candidate",json(input+listOf("--id",id),2)["error"]["code"].asText())
+            val check=mapper.readTree(call(listOf("check",root.toString(),"--knowledge",real.toString())+input.drop(3)+"--json"))
+            assertTrue(check["ok"].booleanValue())
+            assertEquals(1,check["soft"].count { it["ruleId"].asText()==id })
+            assertTrue(check["soft"].none { it["ruleId"].asText().contains(".example-") })
+        }
     }
 
     @Test fun `selection explains mismatches and inherited command profiles`() {
@@ -142,7 +158,7 @@ class CandidatePreviewAcceptanceTest {
         assertEquals("context-required",json(a.filterNot { it=="--profile" || it=="command-based" },2)["error"]["code"].asText())
         assertEquals("invalid-context",json(a+listOf("--profile","rookiebot"),2)["error"]["code"].asText())
         assertEquals("not-found",json(a+listOf("--id","unknown.rule"),2)["error"]["code"].asText())
-        assertEquals("not-candidate",json(a+listOf("--id","global.test-utility-layout"),2)["error"]["code"].asText())
+        assertEquals("not-candidate",json(args(base=root.resolve("knowledge"))+listOf("--id","global.test-utility-layout"),2)["error"]["code"].asText())
         val bad=temp.resolve("broken.patch")
         for (bytes in listOf(null,"private unparseable text".toByteArray(),byteArrayOf(0x80.toByte()),ByteArray(8*1024*1024+1))) {
             if (bytes!=null) Files.write(bad,bytes)

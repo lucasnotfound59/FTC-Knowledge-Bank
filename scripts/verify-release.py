@@ -63,14 +63,19 @@ def verify_cli(version):
             rule = f"team-{team}.biobuzz-{suffix}"
             resolved = run("resolve", "knowledge", *selection)
             require(resolved["ok"] and resolved["activeRules"] and not resolved["conflicts"], f"Cannot resolve {team}")
-            require(any(r["ruleId"] == rule and r["reasons"] == ["status"] for r in resolved["excludedRules"]),
-                    f"Candidate approval boundary changed for {team}")
-            preview = run("candidates", "knowledge", "--preview", *selection, "--id", rule,
-                          "--diff", f"fixtures/candidates/feed-{team}.patch")
+            require(any(r["id"] == rule and r["status"] == "approved" for r in resolved["activeRules"]),
+                    f"Expected the approved team rule for {team}")
+            patch = f"fixtures/candidates/feed-{team}.patch"
+            checked = run("check", ".", "--knowledge", "knowledge", *selection, "--diff", patch)
+            require(checked["ok"] and any(row["ruleId"] == rule for row in checked["soft"]),
+                    f"Missing the approved review for {team}")
+            example = f"team-{team}.example-feed"
+            preview = run("candidates", "fixtures/candidates/preview", "--preview", *selection,
+                          "--id", example, "--diff", patch)
             require(preview["ok"] and preview["readOnly"] and not preview["enforced"] and preview["matchedRules"] == 1,
                     f"Preview failed for {team}")
             row, = preview["candidates"]
-            require(row["ruleId"] == rule and row["locations"][0]["line"] == 35, f"Unexpected trigger for {team}")
+            require(row["ruleId"] == example and row["locations"][0]["line"] == 35, f"Unexpected trigger for {team}")
         print(f"CLI loaded {actual['ruleCount']} rules and resolved both examples")
 
 

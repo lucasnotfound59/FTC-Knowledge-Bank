@@ -2,6 +2,7 @@ package org.ftckb.cli
 
 import java.nio.file.Files
 import java.nio.file.Path
+import org.ftckb.domain.ApproverRole
 import org.ftckb.domain.GitRuleEvidence
 import org.ftckb.domain.PolicyLevel
 import org.ftckb.domain.RuleAuthority
@@ -24,7 +25,7 @@ class BioBuzz20827AcceptanceTest {
     private val rules = FileKnowledgeRepository.load(root).also {
         assertTrue(it.violations.isEmpty(), it.violations.joinToString())
     }.rules
-    private val candidates = rules.filter { it.id.startsWith(prefix) }
+    private val teamRules = rules.filter { it.id.startsWith(prefix) }
     private val anyProfile = setOf(
         "field-points", "point-read-timing", "java-naming", "java-formatting", "vendor-tuning-provenance"
     )
@@ -52,15 +53,18 @@ class BioBuzz20827AcceptanceTest {
     )
 
     @Test
-    fun `team candidates and catalog retain scoped evidence without granting approval`() {
+    fun `approved team rules and catalog retain their scope and evidence`() {
         val catalog = Files.readString(root.resolve("teams/20827/README.md"))
         assertTrue(pin in catalog)
-        assertEquals(probes.keys, candidates.map { it.id.removePrefix(prefix) }.toSet())
-        for (rule in candidates) {
+        assertEquals(probes.keys, teamRules.map { it.id.removePrefix(prefix) }.toSet())
+        for (rule in teamRules) {
             val slug = rule.id.removePrefix(prefix)
             assertTrue("| `$slug` |" in catalog, slug)
-            assertEquals(RuleStatus.CANDIDATE, rule.status, slug)
-            assertNull(rule.approval, slug)
+            assertEquals(RuleStatus.APPROVED, rule.status, slug)
+            val approval = requireNotNull(rule.approval)
+            assertEquals("lead-20827", approval.approver, slug)
+            assertEquals(ApproverRole.TEAM_SOFTWARE_LEAD, approval.role, slug)
+            assertEquals("20827", approval.team, slug)
             assertEquals(RuleAuthority.TEAM, rule.authority, slug)
             assertEquals(PolicyLevel.LOCAL, rule.policyLevel, slug)
             assertEquals(setOf("20827"), rule.applicability.teams, slug)
@@ -84,7 +88,7 @@ class BioBuzz20827AcceptanceTest {
     }
 
     @Test
-    fun `candidate status prevents checks even with matching team season and profile`() {
+    fun `approval enables only matching team season and profile reminders`() {
         val command = setOf("command-based")
         val contexts = listOf(
             RuleContext("20827", "2026-2027", command),
@@ -95,30 +99,36 @@ class BioBuzz20827AcceptanceTest {
             RuleContext("16093", "2026-2027", command)
         )
         for (context in contexts) {
-            val resolution = RuleResolver.resolve(rules, context)
-            assertTrue(resolution.conflicts.isEmpty(), resolution.conflicts.joinToString())
-            val baseline = RuleResolver.resolve(rules - candidates.toSet(), context)
-            assertEquals(baseline.activeRules, resolution.activeRules)
-            val exclusions = resolution.excludedRules.associate { it.ruleId to it.reasons.toSet() }
+            val result = RuleResolver.resolve(rules, context)
+            assertTrue(result.conflicts.isEmpty(), result.conflicts.joinToString())
+            val baseline = RuleResolver.resolve(rules - teamRules.toSet(), context)
+            assertEquals(baseline.activeRules, result.activeRules.filterNot { it.id.startsWith(prefix) })
+            val excluded = result.excludedRules.associate { it.ruleId to it.reasons.toSet() }
+            val active = mutableSetOf<String>()
             for (slug in probes.keys) {
-                val expected = buildSet {
-                    add("status")
+                val reasons = buildSet {
                     if (context.team != "20827") add("team")
                     if (context.season != "2026-2027") add("season")
-                    if (slug !in anyProfile && "command-based" !in resolution.profiles) add("profile")
+                    if (slug !in anyProfile && "command-based" !in result.profiles) add("profile")
                 }
-                assertEquals(expected, exclusions[prefix + slug], slug)
+                if (reasons.isEmpty()) {
+                    active += prefix + slug
+                    assertNull(excluded[prefix + slug], slug)
+                } else assertEquals(reasons, excluded[prefix + slug], slug)
             }
-            val result = Standardizer.evaluate(resolution.activeRules, probes.values.toList())
-            assertTrue(result.soft.none { it.first.startsWith(prefix) })
-            assertTrue(result.violations.none { it.ruleId.startsWith(prefix) })
+            assertEquals(active, result.activeRules.map { it.id }.filter { it.startsWith(prefix) }.toSet())
+            val outcome = Standardizer.evaluate(result.activeRules, probes.values.toList())
+            assertEquals(active, outcome.soft.map { it.first }.filter { it.startsWith(prefix) }.toSet())
+            assertTrue(outcome.violations.none { it.ruleId.startsWith(prefix) })
+            val unrelated = Standardizer.evaluate(result.activeRules, listOf(DiffChange("README.md", emptyList())))
+            assertTrue(unrelated.soft.none { it.first.startsWith(prefix) })
         }
     }
 
     @Test
     fun `review probes cover every trigger family and isolate shared files from copied procedures`() {
-        // Isolate the matcher without mutating candidate status or the knowledge workspace.
-        fun hits(vararg changes: DiffChange) = Standardizer.evaluate(candidates, changes.toList())
+        // The preceding test covers resolution. Exercise individual trigger families here.
+        fun hits(vararg changes: DiffChange) = Standardizer.evaluate(teamRules, changes.toList())
             .soft.map { it.first.removePrefix(prefix) }.toSet()
 
         for ((slug, probe) in probes) {

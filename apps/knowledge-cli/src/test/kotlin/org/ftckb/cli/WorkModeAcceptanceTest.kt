@@ -156,8 +156,8 @@ class WorkModeAcceptanceTest {
 
         assertNull(normal.get("workMode"))
         assertEquals("test",test["workMode"].asText())
-        assertEquals(38,normal["activeRules"].size())
-        assertEquals(36,test["activeRules"].size())
+        assertEquals(44,normal["activeRules"].size())
+        assertEquals(42,test["activeRules"].size())
         val normalIds=normal["activeRules"].map { it["id"].asText() }.toSet()
         val testIds=test["activeRules"].map { it["id"].asText() }.toSet()
         assertEquals(normalIds-architectureIds+"shared.command-runtime-boundary",testIds)

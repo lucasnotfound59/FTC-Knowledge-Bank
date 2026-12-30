@@ -12,7 +12,7 @@ class TeamChinaRuleMigrationAcceptanceTest {
     private val root=Path.of("..","..")
     private val teamChinaCommit="9be3eb7776f35d71e60cec4cb47be6bd7892acee"
     private val javaRoot="TeamCode/src/main/java/org/firstinspires/ftc/teamcode/"
-    private val candidates=setOf("global.hardware-access-candidate","global.mechanism-state-machine-candidate")
+    private val laterApprovals=setOf("global.hardware-access-candidate","global.mechanism-state-machine-candidate")
     private val commands=setOf("global.command-responsibilities","global.command-live-input","global.command-requirements-cleanup")
     private val approvedCommands=setOf("shared.command-scheduler-lifecycle","shared.command-default-resumption","shared.command-scheduler-reentrancy")
     private val solvers= setOf("global.solverslib-production-runtime","global.solverslib-production-imports",
@@ -66,17 +66,17 @@ class TeamChinaRuleMigrationAcceptanceTest {
             assertEquals(if (rule.id in commands) setOf("command-based") else emptySet(),rule.applicability.profiles,rule.id)
             assertEquals(if (isCrossSeason) null else migrated[rule.id],rule.supersedes,rule.id)
             assertEquals(isLayout,rule.checks.isNotEmpty(),rule.id)
-            if (rule.id in candidates) {
-                assertEquals(RuleStatus.CANDIDATE,rule.status,rule.id)
-                assertNull(rule.approval,rule.id)
+            assertEquals(RuleStatus.APPROVED,rule.status,rule.id)
+            val approval=requireNotNull(rule.approval)
+            if (rule.id in laterApprovals) {
+                assertEquals("overall-software-lead",approval.approver,rule.id)
+                assertTrue(approval.approvedAt>=Instant.parse("2026-12-29T00:00:00Z"),rule.id)
             } else {
-                assertEquals(RuleStatus.APPROVED,rule.status,rule.id)
-                val approval=rule.approval!!
                 assertEquals("lucasnotfound59",approval.approver,rule.id)
-                assertEquals(ApproverRole.OVERALL_SOFTWARE_LEAD,approval.role,rule.id)
-                assertNull(approval.team,rule.id)
-                assertTrue(approval.approvedAt>=Instant.parse("2026-09-11T00:00:00Z"),rule.id)
             }
+            assertEquals(ApproverRole.OVERALL_SOFTWARE_LEAD,approval.role,rule.id)
+            assertNull(approval.team,rule.id)
+            assertTrue(approval.approvedAt>=Instant.parse("2026-09-11T00:00:00Z"),rule.id)
         }
         assertEquals(setOf(layoutRule,vendorRule),resolve(season="2026-2027").activeRules.filter { it.id.startsWith("global.") }.map { it.id }.toSet())
     }
@@ -84,10 +84,10 @@ class TeamChinaRuleMigrationAcceptanceTest {
     @Test
     fun `both teams receive the exact approved profile counts and deltas`() {
         val profiles=listOf(
-            emptySet<String>() to 26,
-            setOf("command-based") to 38,
-            setOf("rookiebot") to 38,
-            setOf("ftclib-command") to 38
+            emptySet<String>() to 32,
+            setOf("command-based") to 44,
+            setOf("rookiebot") to 44,
+            setOf("ftclib-command") to 44
         )
         for ((profile,expectedCount) in profiles) {
             val first=resolve(profile,"20827").activeRules.map { it.id }.toSet()
@@ -141,12 +141,17 @@ class TeamChinaRuleMigrationAcceptanceTest {
     }
 
     @Test
-    fun `candidates never activate under any supported project profile`() {
-        assertEquals(candidates,rules().filter { it.id.startsWith("global.") && it.status==RuleStatus.CANDIDATE }.map { it.id }.toSet())
+    fun `later approvals retain their original season and unapproved copies stay excluded`() {
+        val originals=rules().filter { it.id in laterApprovals }
+        assertEquals(laterApprovals,originals.map { it.id }.toSet())
+        val candidates=originals.map { it.copy(status=RuleStatus.CANDIDATE,approval=null) }
         for (profile in listOf(emptySet(),setOf("simple-opmode"),setOf("command-based"),setOf("rookiebot"),setOf("ftclib-command"))) {
-            val result=resolve(profile)
-            assertTrue(result.activeRules.none { it.id in candidates })
-            assertEquals(candidates,result.excludedRules.filter { it.ruleId in candidates && "status" in it.reasons }.map { it.ruleId }.toSet())
+            assertTrue(resolve(profile).activeRules.containsAll(originals))
+            val next=resolve(profile,season="2026-2027")
+            assertEquals(laterApprovals,next.excludedRules.filter { it.reasons==listOf("season") && it.ruleId in laterApprovals }.map { it.ruleId }.toSet())
+            val trial=RuleResolver.resolve(candidates,RuleContext("20827","2025-2026",profile))
+            assertTrue(trial.activeRules.isEmpty())
+            assertEquals(laterApprovals,trial.excludedRules.filter { it.reasons==listOf("status") }.map { it.ruleId }.toSet())
         }
     }
 

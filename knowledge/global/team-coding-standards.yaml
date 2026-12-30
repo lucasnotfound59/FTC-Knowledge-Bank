@@ -1,4 +1,4 @@
-# 2026-09-11 全局范围决定；审批记录为本次实施时的新 UTC 记录。
+# 2026-09-11 确定全局范围。各条规则的审批时间见 approval.approvedAt。
 # 来源与旧审批见 docs/rule-migrations/2026-09-11-team-rules-global-teamchina.md。
 schemaVersion: 4
 rules:
@@ -8,7 +8,11 @@ rules:
     title: Access hardware through Hardwares
     instruction: Access configured robot devices through the Hardwares class.
     rationale: The 20827 repository centralizes configured devices in this class.
-    status: candidate
+    status: approved
+    approval:
+      approver: "overall-software-lead"
+      role: overall_software_lead
+      approvedAt: "2026-12-29T15:05:02.073589Z"
     authority: shared
     policyLevel: global
     applicability:
@@ -207,7 +211,11 @@ rules:
     title: Use explicit mechanism state machines
     instruction: Model multi-step mechanism behavior with explicit state machines.
     rationale: The 16093 repository contains shooter and intake state-machine implementations.
-    status: candidate
+    status: approved
+    approval:
+      approver: "overall-software-lead"
+      role: overall_software_lead
+      approvedAt: "2026-12-29T15:05:03.414313Z"
     authority: shared
     policyLevel: global
     applicability:

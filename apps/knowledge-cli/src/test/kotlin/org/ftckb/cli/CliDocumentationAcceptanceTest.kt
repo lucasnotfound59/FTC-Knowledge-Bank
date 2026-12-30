@@ -82,22 +82,30 @@ class CliDocumentationAcceptanceTest {
         assertTrue(text.contains(ReleaseCatalog.summary))
         assertTrue(text.contains("validation=ok rules=${ReleaseCatalog.total}"))
         val mapper=ObjectMapper()
-        for ((profile,counts) in mapOf("generic" to listOf(26,17,3),"simple-opmode" to listOf(26,17,3),
-            "command-based" to listOf(38,26,4),"rookiebot" to listOf(38,29,3),"ftclib-command" to listOf(38,26,4))) {
+        for ((profile,counts) in mapOf("generic" to listOf(32,26,28,3),"simple-opmode" to listOf(32,26,28,3),
+            "command-based" to listOf(44,47,39,4),"rookiebot" to listOf(44,38,40,3),"ftclib-command" to listOf(44,47,39,4))) {
             assertTrue(text.contains("| $profile | ${counts.joinToString(" | ")} |"),profile)
             val selections=if (profile=="generic") listOf("--generic-profile") else listOf("--profile",profile)
             for ((index,season) in listOf("2025-2026","2026-2027").withIndex()) {
-                val activeByTeam=listOf("20827","16093").map { team ->
+                val activeByTeam=listOf("20827","16093").mapIndexed { teamIndex,team ->
                     val out=ByteArrayOutputStream()
                     assertEquals(0,runCli(listOf("resolve",root.resolve("knowledge").toString(),
                         "--team",team,"--season",season,"--json")+selections,PrintStream(out)))
                     val result=mapper.readTree(out.toString())
                     assertEquals(2,result["schemaVersion"].asInt())
-                    assertEquals(counts[index],result["activeRules"].size(),"$profile/$team/$season")
-                    if (index==1) assertEquals(counts[2],result["activeRules"].count { !it["checks"].isEmpty })
+                    assertEquals(if (index==0) counts[0] else counts[teamIndex+1],result["activeRules"].size(),"$profile/$team/$season")
+                    if (index==1) assertEquals(counts[3],result["activeRules"].count { !it["checks"].isEmpty })
                     result["activeRules"].map { it["id"].asText() }
                 }
-                assertEquals(activeByTeam[0],activeByTeam[1],profile)
+                if (index==0) assertEquals(activeByTeam[0],activeByTeam[1],profile)
+                else {
+                    assertEquals(activeByTeam[0].filterNot { it.startsWith("team-") },
+                        activeByTeam[1].filterNot { it.startsWith("team-") },profile)
+                    for ((i,team) in listOf("20827","16093").withIndex()) {
+                        val local=activeByTeam[i].filter { it.startsWith("team-") }
+                        assertTrue(local.isNotEmpty() && local.all { it.startsWith("team-$team.biobuzz-") },profile)
+                    }
+                }
             }
         }
         listOf("rules=43","37 条 active","16093 为 31")

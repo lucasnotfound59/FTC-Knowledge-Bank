@@ -33,7 +33,8 @@ tasks.register<Zip>("releaseZip") {
         from("src/distribution")
         from(rootProject.projectDir) {
             include("knowledge/**/*.yaml","knowledge/**/*.yml","knowledge/**/*.md","knowledge/**/*.yaml.example",
-                "knowledge/examples/pedro/SafePedroAuto.java","fixtures/candidates/*.patch","docs/kernel-contract.schema.json",
+                "knowledge/examples/pedro/SafePedroAuto.java","fixtures/candidates/*.patch","fixtures/candidates/preview/**/*.yaml",
+                "docs/kernel-contract.schema.json",
                 "docs/kernel-contract.v1.schema.json","fixtures/kernel/*.json","config/ftckb-config.example.yaml")
         }
     }

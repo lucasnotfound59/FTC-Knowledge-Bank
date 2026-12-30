@@ -158,8 +158,8 @@ class MainTest {
         assertTrue(text.contains("official.keep-customizations-in-teamcode"))
         assertFalse(text.contains("shared.ftclib-command-candidate"))
         assertTrue(text.contains("global.hardware-container"))
-        assertFalse(text.contains("global.hardware-access-candidate"))
-        assertFalse(text.contains("global.mechanism-state-machine-candidate"))
+        assertTrue(text.contains("global.hardware-access-candidate"))
+        assertTrue(text.contains("global.mechanism-state-machine-candidate"))
     }
 
     @Test
@@ -348,12 +348,18 @@ class MainTest {
             """
             active global.constants-centralized
             active global.documentation-intent
+            active global.hardware-access-candidate
             active global.hardware-container
+            active global.mechanism-state-machine-candidate
             active global.motor-configuration
             active global.naming-conventions
             active global.telemetry-organization
             active global.test-utility-layout
             active global.vendor-documented-build-dependencies
+            active official.expansion-hub-led-blue-blinks-address
+            active official.hub-led-blue-keepalive-timeout
+            active official.hub-led-orange-low-battery
+            active official.hub-led-read-before-repair
             active official.keep-customizations-in-teamcode
             active shared.dashboard-pin-stable-dependency
             active shared.dependency-verify-sync-build-run

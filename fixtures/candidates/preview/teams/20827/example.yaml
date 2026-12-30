@@ -1,0 +1,24 @@
+# Synthetic preview fixture only. Never loaded by the production knowledge root.
+schemaVersion: 4
+rules:
+  - id: team-20827.example-feed
+    topic: example-feed
+    title: 检查示例补丁中的开门条件
+    instruction: 检查示例补丁中的开门条件。
+    rationale: 独立演示候选试跑的队号、架构和触发行，不代表队内规范。
+    status: candidate
+    authority: team
+    policyLevel: local
+    applicability:
+      teams: ["20827"]
+      seasons: ["2026-2027"]
+      profiles: [command-based]
+    evidence:
+      - type: git
+        repository: lucasnotfound59/FTC-Knowledge-Bank
+        commit: 1add100d85c083441f3aea7c435724ead730c3f5
+        file: fixtures/candidates/feed-20827.patch
+        line: 5
+    reviewTriggers:
+      - paths: ["TeamCode/src/main/java/org/firstinspires/ftc/teamcode/teleops/BaseDriveTeleOp.java"]
+        addedLinePatterns: ["canOpenGate"]
