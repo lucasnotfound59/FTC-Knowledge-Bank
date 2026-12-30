@@ -25,8 +25,10 @@ activeRules 按 id、conflicts 按 topic、excludedRules/overriddenRules 按 rul
 
 ## 本赛季的裁决示例
 
-当前共 84（52 已批准 + 32 候选）。两队的 BIOBUZZ 候选都限定在 2026-2027 赛季。使用 `--profile command-based` 时，20827 的 17 条队内候选仅因状态被排除，16093 的 9 条还会因队号被排除。换成 16093 后，两组的队号条件对调。具体上下文以真实的 `resolve` 为准。
+当前源码共 84（84 已批准 + 0 候选）。发布 V1.7.0 后获批的 BIOBUZZ 队内规则都限定在 2026-2027 赛季。20827 的 `command-based` 会得到 17 条本队规则，16093 得到 9 条。generic 分别得到 5 条和 7 条本队规则。队号不匹配的规则在 `excludedRules` 中带有 `team`，架构不匹配带有 `profile`。
 
-2026-2027 赛季的 normal 模式下，generic 有 17 条生效规则，command-based 有 26 条。后者要求使用固定版本的 [SolversLib](../../knowledge/guides/setup/solverslib.md)。旧名称 ftclib-command 仍包含 command-based。其余 profile 和上赛季的对照见[安装指南](installation.md)。
+2026-2027 赛季的 normal 模式下，20827 的 generic 共 26 条、command-based 共 47 条。16093 分别为 28 和 39 条。命令架构沿用 [SolversLib 的正式要求](../../knowledge/guides/setup/solverslib.md)。详见[两队两赛季对照](installation.md)。
 
-要了解候选会对某个补丁提出哪些复核建议，使用[只读试跑](../candidate-extraction.md)。候选试跑不改变正式裁决和审批。实际 `check` 仍按[机器契约](../kernel-contract.md)执行。
+2025-2026 赛季保留两条带有历史 ID 后缀 `-candidate` 的 global 规则，分别要求通过 Hardwares 访问硬件，以及用显式状态机管理多步机构动作。两条都已批准，不会扩展至 BIOBUZZ。四条 official 指示灯规则不限队伍、赛季或架构。
+
+新提案仍可用[独立样例试跑](../candidate-extraction.md)。实际裁决和检查以[机器契约](../kernel-contract.md)为准。

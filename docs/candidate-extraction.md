@@ -5,6 +5,8 @@
 
 ## 1. 命令
 
+本次审批后正式 `knowledge/` 已没有待审条目。下面的试跑使用独立示例库 `fixtures/candidates/preview/`，两条虚构的 `example-feed` 规则只演示触发条件。正式的队内规则请用 `resolve` 和 `check` 查看。
+
 ```bash
 # 从仓库提取候选规则，写入 YAML 文件（不直接入库，先给负责人看）
 ftckb extract --repo PATH --team 20827 [--season YYYY-YYYY] --provider deepseek \
@@ -15,12 +17,12 @@ ftckb candidates <knowledge-root> [--json]
 
 # 完整只读审阅导出，不裁决项目适用性或批准
 ftckb candidates <knowledge-root> --details
-ftckb candidates <knowledge-root> --details --id global.hardware-access-candidate --json
+ftckb candidates fixtures/candidates/preview --details --id team-20827.example-feed --json
 
 # 使用一份明确的补丁试跑，每条候选单独与当前已批准规则比较
-ftckb candidates knowledge --preview --team 20827 --season 2026-2027 \
+ftckb candidates fixtures/candidates/preview --preview --team 20827 --season 2026-2027 \
     --profile command-based --diff fixtures/candidates/feed-20827.patch \
-    --id team-20827.biobuzz-shoot-feed-gating --json
+    --id team-20827.example-feed --json
 
 # 协议示意。须先获得授权，再传入实际审批人、角色及已核对的版本
 ftckb approve <knowledge-root> --id team-20827.some-topic --approver NAME \

@@ -96,7 +96,7 @@ ftckb check <repo-root> --knowledge knowledge --team 20827 --season 2025-2026 --
 
 ## BIOBUZZ 与 SolversLib
 
-本赛季的[两队对照](knowledge/guides/architecture/biobuzz.md)列出 20827 和 16093 的实际实现、差异与候选状态。不要把参考仓库的依赖、硬件参数或调度组织推断为用户选择。候选可用 `candidates --preview` 针对显式补丁单独试跑，不计入正式 `check`，不得用试跑代替审批或工作收据。
+本赛季的[两队对照](knowledge/guides/architecture/biobuzz.md)列出 20827 和 16093 的实际实现、差异与规则范围。不要把参考仓库的依赖、硬件参数或调度组织推断为用户选择。候选可用 `candidates --preview` 针对显式补丁单独试跑，不计入正式 `check`，不得用试跑代替审批或工作收据。
 
 选择 command-based（含旧 ftclib-command）的正式代码，先读 [SolversLib 指南](knowledge/guides/setup/solverslib.md)。核对固定依赖、实际运行时和调度归属，报告 `global.solverslib-production-runtime` soft。新增 FTCLib 命令引用或常见 core 依赖受硬检查。generic、simple-opmode、rookiebot 不增加这一限制。不要自动升级接入项目的固定版本。
 
@@ -108,8 +108,8 @@ ftckb check <repo-root> --knowledge knowledge --team 20827 --season 2025-2026 --
 - `chat` / `eval` / `serve` / `dashboard` / `extract` / `candidates` / `approve` 是给人用的交互模式；机器契约只用 validate/resolve/check。Dashboard HTTP API 与审计事件使用独立版本，不能当作 kernel JSON v2。
 - 契约破坏性变更必须提升 `schemaVersion`；消费方看到 `schemaVersion!=2` 应停止并报错。
 - `resolve`/`check` 的 `--work-mode normal|test|dev` 是逐任务临时参数（省略即 normal，默认 JSON/退出码字节兼容，不写入项目配置）：只有用户明确说明当前是测试代码或 dev 代码才选 `test`/`dev`，不按文件名、路径或依赖推断。`test` 仅把 `global.command-responsibilities`、`shared.ftclib-command-candidate`、`global.solverslib-production-runtime` 与 `global.solverslib-production-imports` 放入 excludedRules（原因 `work-mode-test`），命令安全与 `global.test-utility-layout`/JUnit 硬检查继续拦截；用户指定的测试代码优先实现测试目的，不需要先提交编码 plan。`dev` 的 `check` 必须同时给 `--diff FILE`，把每个 hard 命中转成带 ruleId/check/path/line/detail 的 soft 并退 0，原有 soft 保留，Agent 必须逐项报告；无效知识、同层级冲突、错误 profile、坏补丁仍是错误，不伪装成通过。显式 test/dev JSON 增加 `workMode` 字段。
-- 文档中的规则数/测试数快照随改动同步更新：当前 84 条规则（52 已批准 + 32 候选）；测试数字必须随实际验收更新，历史测试不视为当前通过；平台范围见 README。
-- 当前相同赛季/profile 下 20827 与 16093 active IDs 相同；8 条原队伍规则已移到 global，保留 2025-2026 赛季，2 条 candidate 不转正。20827 的 17 条和 16093 的 9 条 BIOBUZZ 队伍候选均限定 2026-2027，未批准前不进入 activeRules；批准后须重新核对队伍差异。仍必须传真实队号。
+- 文档中的规则数/测试数快照随改动同步更新：当前 84 条规则（84 已批准 + 0 候选）；测试数字必须随实际验收更新，历史测试不视为当前通过；平台范围见 README。
+- 2026-2027 赛季已批准 20827 的 17 条和 16093 的 9 条 BIOBUZZ 队内规则。command-based 下两队分别生效 47、39 条，generic 下分别为 26、28 条。必须传真实队号。两条 ID 仍以 `-candidate` 结尾的 global 工程规范已获批，仍只适用 2025-2026 赛季。四条 Hub 指示灯规则为跨赛季 official 提醒。
 - 机器可消费工件：`docs/kernel-contract.schema.json`（JSON Schema）与 `fixtures/kernel/*.json`（真实输出示例：validate-ok / resolve-ok / resolve-conflict / resolve-test / check-pass / check-hard / check-dev / error-usage / error-invalid-knowledge）可直接用来对拍你的解析器。
 
 ## 目录速览

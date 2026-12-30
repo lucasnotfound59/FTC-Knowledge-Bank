@@ -76,12 +76,12 @@ const pieces={
 
 ## 用一份补丁试跑
 
-在已构建的知识库根目录，试跑 20827 的射击送料候选。仓库自带的[合成补丁](../fixtures/candidates/feed-20827.patch)只增加一行代码，无需连接机器人。
+在已构建的知识库根目录，在独立示例库中试跑模拟规则。两队的正式送料规则已获批。仓库自带的[合成补丁](../fixtures/candidates/feed-20827.patch)只增加一行代码，无需连接机器人。
 
 \`\`\`bash
-apps/knowledge-cli/build/install/ftckb/bin/ftckb candidates knowledge --preview \\
+apps/knowledge-cli/build/install/ftckb/bin/ftckb candidates fixtures/candidates/preview --preview \\
   --team 20827 --season 2026-2027 --profile command-based \\
-  --id team-20827.biobuzz-shoot-feed-gating --diff fixtures/candidates/feed-20827.patch --json
+  --id team-20827.example-feed --diff fixtures/candidates/feed-20827.patch --json
 \`\`\`
 
 结果中的 \`effect=add\` 表示这条候选若获批会新增一条生效规则。\`signal=conditional_soft\` 和 \`locations\` 指出补丁第 35 行会触发复核。试跑不会批准规则，也不能取代正式的 \`check\`。
@@ -139,7 +139,7 @@ description: 查阅赛季代码，按队伍和架构选择规则，检查 FTC �
 template: splash
 hero:
   title: 让 AI 按队伍规则写 FTC 代码
-  tagline: 按住射击键，什么时候开始送料？对照两队源码，用一行补丁试跑候选规则。
+  tagline: 按住射击键，什么时候开始送料？对照两队源码，用一行补丁检查队内规则。
   actions:
     - text: 对照两队的 BIOBUZZ 代码
       link: /tutorials/biobuzz/
@@ -158,7 +158,7 @@ import {LinkCard, CardGrid} from '@astrojs/starlight/components';
   <LinkCard title="16093" href="/tutorials/biobuzz/16093/" description="位姿交接、瞄准与视觉纠偏" />
 </CardGrid>
 
-两队都用 [SolversLib](/tutorials/solverslib/)，调度方式各有不同。可以先看[命令架构](/tutorials/command-based/)，再[试跑射击送料候选](/concepts/approval/#用一份补丁试跑)。
+两队都用 [SolversLib](/tutorials/solverslib/)，调度方式各有不同。可以先看[命令架构](/tutorials/command-based/)，再[在示例库试跑候选](/concepts/approval/#用一份补丁试跑)。
 
 ## 让 AI 检查自己的改动
 

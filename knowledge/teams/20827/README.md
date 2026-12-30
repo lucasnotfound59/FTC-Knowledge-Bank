@@ -1,8 +1,8 @@
-# 20827 BIOBUZZ 队内候选
+# 20827 BIOBUZZ 队内规则
 
-[17 条候选规则](biobuzz-2026-2027.yaml)取自 [FTC20827-BioBuzz 的固定提交 `0960355`][team]。本次保留 13 个原有 ID，补充 4 条带正反例的候选。证据记录完整提交、文件和行号，Java 证据还标注对应符号。它们只描述该提交里的实现和待审阅建议，不推广机器人的参数。
+[17 条正式规则](biobuzz-2026-2027.yaml)取自 [FTC20827-BioBuzz 的固定提交 `0960355`][team]。本次保留 13 个原有 ID，补充 4 条带正反例的规则。证据记录完整提交、文件和行号，Java 证据还标注对应符号。它们只描述该提交里的实现和队内要求，不推广机器人的参数。
 
-范围限定为 20827 队的 2026-2027 赛季，来源为 `team`，策略层级为 `local`。全部为 `candidate`，未经[本队软件负责人审批](../../../docs/handbook/approval.md)，不会进入 `activeRules` 或产生检查提醒。目录中的“不限”表示未限制架构，队号和赛季仍须匹配。
+范围限定为 20827 队的 2026-2027 赛季，来源为 `team`，策略层级为 `local`。全部已由 `lead-20827` 按[本队软件负责人权限](../../../docs/handbook/approval.md)批准，状态为 `approved`，匹配时产生条件式 soft 提醒。目录中的“不限”表示未限制架构，队号和赛季仍须匹配。
 
 ## 先核对容易误读的行为
 
@@ -13,7 +13,7 @@
 - **射速标定。** [标定表][speed] 在该提交中为空，旧场地中心数据不可直接用于 CELL 距离。复核换目标的时序时，注意 TeleOp 在本轮 `updateTurret()` 前选取射速，AUTO 则在 `super.run()` 后更新瞄准和转速目标。
 - **上游副本。** `pedro/procedures/` 中 ForesightTuner、MecanumTuner、OctoQuadTuner 和 Tests 的 Git 文件对象与 [Pedro Quickstart 的固定提交][quickstart] 逐一相同。本队的 `Constants`、`VelocityMecanum` 和 `DriveSpeed` 在该目录以外，须单独复核。
 
-## 候选目录
+## 规则目录
 
 下表的 ID 均以 `team-20827.biobuzz-` 开头，最后四项是本次新增。
 
@@ -39,16 +39,16 @@
 
 ## 如何复核
 
-在知识库根目录运行以下命令。最后一条可查看单条候选的证据、正反例和触发条件。
+在知识库根目录运行以下命令。最后一条检查示例补丁，在 `soft` 中可看到射击门控复核。
 
 ```bash
 ftckb=apps/knowledge-cli/build/install/ftckb/bin/ftckb
 "$ftckb" validate knowledge --json
 "$ftckb" resolve knowledge --team 20827 --season 2026-2027 --profile command-based --json
-"$ftckb" candidates knowledge --details --id team-20827.biobuzz-shoot-feed-gating --json
+"$ftckb" check . --knowledge knowledge --team 20827 --season 2026-2027 --profile command-based --diff fixtures/candidates/feed-20827.patch --json
 ```
 
-上述裁决应在 `excludedRules` 中列出 17 条因 `status` 排除的本队候选。改用 generic 时，另有 12 条同时因 `profile` 排除。候选全部使用条件式 `reviewTriggers`，没有硬检查。获批后，涉及具体文件的触发器可以只看路径，共用入口中的多项复核则依赖同一文件的新增行。仅删除代码可能不会触发新增行检查。检查结果不代表部署、标定或实机验证。
+上述裁决的 `activeRules` 包含 17 条本队规则。改用 generic 后保留 5 条，另 12 条因 `profile` 而排除。它们都使用条件式 `reviewTriggers`，没有硬检查。涉及具体文件的触发器可以只看路径，共用入口中的多项复核则依赖同一文件的新增行。仅删除代码可能不会触发新增行检查。检查结果不代表部署、标定或实机验证。
 
 [team]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/tree/0960355129f6b69ead06b3bd1d54d16702d8f855
 [factory]: https://github.com/lucasnotfound59/FTC20827-BioBuzz/blob/0960355129f6b69ead06b3bd1d54d16702d8f855/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java#L115-L117

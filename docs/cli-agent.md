@@ -1,6 +1,6 @@
 # FTC Agent 命令行客户端（ftckb）
 
-本文档描述 ftckb 命令行的安装、配置、命令与安全边界。它是 apps/knowledge-cli 的正式使用文档；只记录当前已验证的能力。当前版本轴为仓库 V1.7.0、CLI 2.2.0、YAML v4、kernel JSON v2、项目接入协议 v2；知识总数为 84（52 已批准 + 32 候选）。
+本文档描述 ftckb 命令行的安装、配置、命令与安全边界。它是 apps/knowledge-cli 的正式使用文档；只记录当前已验证的能力。当前版本轴为仓库 V1.7.0、CLI 2.2.0、YAML v4、kernel JSON v2、项目接入协议 v2；知识总数为 84（84 已批准 + 0 候选）。
 
 ## 安装
 
@@ -128,10 +128,10 @@ ftckb candidates knowledge [--json]
 
 # 完整只读审阅卡片
 ftckb candidates knowledge --details
-ftckb candidates knowledge --details --id global.hardware-access-candidate --json
+ftckb candidates fixtures/candidates/preview --details --id team-20827.example-feed --json
 
-# 只读试跑，示例仅检查仓库提供的合成补丁
-ftckb candidates knowledge --preview --team 20827 --season 2026-2027 --profile command-based --diff fixtures/candidates/feed-20827.patch --json
+# 只读试跑使用独立示例库，正式 knowledge 中已没有待审批条目
+ftckb candidates fixtures/candidates/preview --preview --team 20827 --season 2026-2027 --profile command-based --diff fixtures/candidates/feed-20827.patch --json
 
 # 审批 / 驳回时可用 --expected-version 核对刚刚审阅过的知识快照
 ftckb approve knowledge --id team-20827.some-topic --approver NAME \

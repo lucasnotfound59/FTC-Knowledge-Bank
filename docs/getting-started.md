@@ -14,13 +14,13 @@
 你可以直接阅读文件，不必配置模型 API key：
 
 - 第一次配置 FTC 工程：[Android Studio 与 FTC SDK](../knowledge/guides/setup/android-studio-ftc-sdk.md)。
-- 比较本赛季两种送料逻辑并试跑候选，见 [BIOBUZZ 两队对照](../knowledge/guides/architecture/biobuzz.md)。
+- 比较本赛季两种送料逻辑并检查示例补丁，见 [BIOBUZZ 两队对照](../knowledge/guides/architecture/biobuzz.md)。
 - 选择命令架构：[Command-Based：SolversLib 与实现比较](../knowledge/guides/architecture/command-based.md)。正式 command-based 代码使用 [SolversLib](../knowledge/guides/setup/solverslib.md)；旧 ftclib-command 名称也包含 command-based，因此遵守同一正式政策。六条新增规则涵盖架构限制和使用规范，实际以 resolve/check 为准。
 - 了解 FTCLib 安装：[FTCLib 教程](../knowledge/guides/setup/ftclib.md)。注意教程中的核验日期；安装库与选择项目架构是两件事，适用规则以本项目的 resolve 结果为准。
 - 看入门机器人示例：[RookieBot 教程](../knowledge/guides/practices/rookiebot-tutorial.md)。
 - 看自动路径与调参：[Pedro Pathing 教程](../knowledge/guides/tools/pedro-pathing.md)。
 
-规则目录里有 approved（已批准）和 candidate（候选）。看见一条规则，不代表它已经对你的项目生效；裁决还会考虑队号、赛季和 profile。不要仅凭文件夹、标题或 ID 推断适用范围。
+规则状态包括 approved（已批准）和 candidate（候选）。看见一条规则，不代表它已经对你的项目生效；裁决还会考虑队号、赛季和 profile。不要仅凭文件夹、标题或 ID 推断适用范围。
 
 想在网页中搜索规则时，使用本地 Dashboard。它与机器人的 FTC Dashboard 不同，也与本仓库需要模型 key 的 `serve` 聊天网页不同。按 [README 的启动步骤](../README.md#人需要时再打开-dashboard) 复用或启动服务；打开终端输出的完整链接，确认页面已连接、知识库路径正确、规则已加载。保留终端运行，后续命令用另一个终端。详细操作见 [Dashboard 指南](dashboard.md)。
 
